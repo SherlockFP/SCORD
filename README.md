@@ -3,7 +3,7 @@
 Arkadaş grupları için sohbet, ses ve paylaşım uygulaması. FastAPI + SQLite sunucu, derleme gerektirmeyen JavaScript arayüz.
 
 - **Sohbet:** özel mesaj ve gruplar (çevrimdışıyken de ulaşır, görüldü bilgisi), sunucular ve kanallar, konular, yanıtlar, tepkiler, anket, sesli mesaj, dosya, çıkartma, arama; kaydedilenler, hatırlatıcılar, zamanlanmış mesajlar, medya galerisi, sohbete özel bildirim düzeyi
-- **Ses ve görüntü:** doğrudan kişiden kişiye, kanal başına 256 kbps'e kadar, ekran paylaşımı, kamera, birlikte YouTube izleme, ses efektleri, canlı ping ve paket kaybı
+- **Ses ve görüntü:** susarken ya da ekrana bakılmazken veri harcamaz, doğrudan kişiden kişiye, kanal başına 256 kbps'e kadar, ekran paylaşımı, kamera, birlikte YouTube izleme, ses efektleri, canlı ping ve paket kaybı
 - **Kişiden kişiye:** özel sohbette her boyutta dosyayı sunucuya yüklemeden doğrudan gönderme (kopunca kaldığı yerden sürer), ses kanalında ve aramada ortak çizim tahtası
 - **Sosyal:** arkadaş bağlantısı, akış, 24 saatlik hikâyeler, profiller, seviye sıralaması, etkinlikler, sohbet içi oyunlar
 - **Oyunlar:** birlikte Çiz Bakalım ve bilgi yarışması, her gün yeni bir Günün Kelimesi, ikili XOX, Dörtle ve taş-kağıt-makas

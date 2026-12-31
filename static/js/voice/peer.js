@@ -69,8 +69,9 @@ export class Peer {
   }
   async local(d) {
     await this.pc.setLocalDescription({ type: d.type, sdp: tuneSdp(d.sdp, this.host.plan()) });
-    this.send({ desc: this.pc.localDescription, on: this.on() });
+    this.send({ desc: this.pc.localDescription, on: this.on(), watch: this.host.watching });
   }
+  tellWatching() { if (this.rsid) this.run(() => this.send({ watch: this.host.watching })); }
   on() { return ROLES.filter(role => this.host.local[role]); }
   receive(d) {
     if (d.to && d.to !== this.sid) return; // önceki bağlantımıza yazılmış
@@ -81,13 +82,14 @@ export class Peer {
         if (d.sid === this.rsid) await pc.addIceCandidate(d.cand).catch(e => { if (!this.ignoring) throw e; });
         return;
       }
+      if (d.watch !== undefined && d.sid === this.rsid && this.watched !== d.watch) { this.watched = d.watch; this.applySenders(); }
       if (!d.desc) { if (d.on && d.sid === this.rsid) { this.ron = d.on; this.settle(); } return; }
       if (this.rsid && d.sid !== this.rsid) return;
       const offer = d.desc.type === "offer", clash = offer && pc.signalingState !== "stable";
       this.ignoring = clash && !this.polite;
       if (this.ignoring && !d.to) this.send({ desc: pc.localDescription, on: this.on() }); // teklifimizi önceki bağlantısı yutmuş olabilir
       if (this.ignoring || !offer && pc.signalingState !== "have-local-offer") return;
-      this.rsid = d.sid; this.ron = d.on || [];
+      this.rsid = d.sid; this.ron = d.on || []; this.watched = d.watch;
       await pc.setRemoteDescription({ type: d.desc.type, sdp: tuneSdp(d.desc.sdp, this.host.plan()) });
       if (offer) {
         if (!this.senders.mic) this.adopt();
@@ -132,6 +134,7 @@ export class Peer {
       const p = s.getParameters(), e = p.encodings?.[0];
       if (!e) continue;
       const voice = role === "mic", smooth = role === "screen" && pref("screenFps") >= 60, video = smooth ? SCREEN_60 : VIDEO[role];
+      e.active = !video || this.watched !== false; // karşıda sahne kapalıysa görüntü yollanmaz
       e.maxBitrate = voice ? this.out.rate : video ? Math.round(video / crowd) : 160_000;
       e.priority = e.networkPriority = voice ? "high" : video ? "low" : "medium"; // görüntü sesi asla sıkıştırmasın
       if (role === "cam") e.scaleResolutionDownBy = peers > 5 ? 2 : peers > 2 ? 1.5 : 1;

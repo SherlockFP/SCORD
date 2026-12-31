@@ -191,7 +191,7 @@ function postComposer() {
   const thumbs = h("div.pc-media"), left = h("small");
   const send = busy(async () => {
     const media = [];
-    for (const f of draft.files) media.push(f.url ||= (await api.upload(f.file, p => f.bar.style.setProperty("scale", `${p} 1`))).url);
+    for (const f of draft.files) media.push(f.url ||= (await api.upload(await api.photo(f.file), p => f.bar.style.setProperty("scale", `${p} 1`))).url);
     await api.post("/posts", { content: input.value, media, visibility: draft.visibility });
     draft.files.forEach(f => URL.revokeObjectURL(f.src)); draft.files = []; draft.text = input.value = ""; drawThumbs();
   });

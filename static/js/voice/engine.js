@@ -18,9 +18,9 @@ export const myState = () => S.voice.get(V.channelId)?.find(s => s.user.id === S
 const others = () => (S.voice.get(V.channelId) || []).filter(s => s.user.id !== S.me.id);
 
 const host = {
-  local,
+  local, watching: false,
   joined: () => joined,
-  plan: () => ({ bitrate: targetBitrate(pref("quality"), channel(V.channelId)?.bitrate, peers.size), peers: peers.size, ptime: packetTime(pref("latency")) }),
+  plan: () => ({ bitrate: targetBitrate(pref("quality"), channel(V.channelId)?.bitrate, peers.size), peers: peers.size, ptime: packetTime(pref("latency")), dtx: pref("quality") !== "muzik" && !local.saud }), // müzikte ve yayın sesinde kısık bölümler kırpılmasın
   media: applyMedia,
   state: refreshStatus,
   board: (p, data) => { if (peers.get(p.id) === p) emit("voice:board", { from: p.id, data }); }, // data null: kanal açıldı
@@ -51,7 +51,7 @@ export function boardSend(d, to, light = false) {
 }
 /** Kişi sayısı, kalite ya da kanal bit hızı değişince gönderim sınırlarını yeniler. */
 function replan() {
-  const { bitrate, peers: n, ptime } = host.plan(), limits = `${bitrate}:${n}`, shape = ptime;
+  const { bitrate, peers: n, ptime, dtx } = host.plan(), limits = `${bitrate}:${n}`, shape = `${ptime}:${dtx}`;
   if (lastPlan === `${limits}|${shape}`) return;
   const reshape = lastPlan && !lastPlan.endsWith(`|${shape}`);
   lastPlan = `${limits}|${shape}`;
@@ -70,6 +70,15 @@ function applyMedia(p) {
   for (const role of ["cam", "screen"]) if (p.media[role]) next[role] = was[role]?.getTracks()[0] === p.media[role] ? was[role] : new MediaStream([p.media[role]]);
   if (was.cam !== next.cam || was.screen !== next.screen) { V.media.set(p.id, next); emit("voice:media", p.id); }
 }
+
+/** Sahne görünmüyorken kimse bize kamera ve ekran göndermesin: mesh'te her görüntü ayrı bir yüktür. */
+let staged = 0;
+export function stageShown(n) { staged += n; tellWatching(); }
+function tellWatching() {
+  const on = !!document.pictureInPictureElement || staged > 0 && !document.hidden;
+  if (host.watching !== on) { host.watching = on; peers.forEach(p => p.tellWatching()); }
+}
+for (const e of ["visibilitychange", "enterpictureinpicture", "leavepictureinpicture"]) document.addEventListener(e, tellWatching);
 
 /** Kişinin ses düzeyi; "saud" ekran sesidir ve ayrı ayarlanır. */
 export const volumeOf = (id, role = "mic") => pref("userVolumes")[role === "saud" ? `${id}:ekran` : id] ?? 100;
@@ -171,7 +180,11 @@ async function tick() {
 /** Ağ değişince (Wi-Fi ↔ mobil) kopmayı beklemeden yeni yol arar. */
 const reroute = () => peers.forEach(p => p.restart());
 addEventListener("online", reroute);
-navigator.connection?.addEventListener?.("change", () => navigator.onLine && peers.forEach(p => !p.connected && p.restart()));
+let link = navigator.connection?.type;
+navigator.connection?.addEventListener?.("change", () => { // hız tahmini değişince de tetiklenir; bağlıyken yalnızca ağ türü değişirse yol yenilenir
+  const moved = link !== navigator.connection.type; link = navigator.connection.type;
+  if (navigator.onLine) peers.forEach(p => (moved || !p.connected) && p.restart());
+});
 addEventListener("pagehide", () => peers.forEach(p => p.bye()));
 
 // ── Konuşma ──

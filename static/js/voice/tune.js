@@ -16,10 +16,11 @@ export const threshold = sensitivity => sensitivity > 0 ? 10 ** ((-72 + sensitiv
  * Opus ayarlarını SDP'ye yazar. Karşı tarafın SDP'sindeki değerler BİZİM kodlayıcımızı, kendi SDP'mizdekiler çözücümüzü belirler.
  * BUNDLE altında aynı yük türü her m-satırında aynı fmtp'yi taşımak zorunda olduğundan bütün ses satırlarına aynısı yazılır.
  * Stereo hep açıktır: müzik kipi ve ekran sesi yeniden pazarlık istemez, tek kanallı mikrofonda Opus ikinci kanala bit harcamaz.
+ * dtx: sessizlikte ses paketi yerine 0,4 sn'de bir işaret gider; mikrofonu kapalı ya da susan kişi hat doldurmaz.
  */
-export function tuneSdp(sdp, { bitrate, ptime }) {
+export function tuneSdp(sdp, { bitrate, ptime, dtx }) {
   const pts = new Set([...sdp.matchAll(/^a=rtpmap:(\d+) opus\/48000/gmi)].map(m => m[1]));
-  const fmtp = `minptime=10;useinbandfec=1;usedtx=0;maxaveragebitrate=${bitrate};stereo=1;sprop-stereo=1`;
+  const fmtp = `minptime=10;useinbandfec=1;usedtx=${+!!dtx};maxaveragebitrate=${bitrate};stereo=1;sprop-stereo=1`;
   const out = [];
   for (const line of sdp.split("\r\n")) {
     if (/^a=ptime:/.test(line) || pts.has(/^a=fmtp:(\d+) /.exec(line)?.[1])) continue;

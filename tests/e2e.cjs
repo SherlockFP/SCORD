@@ -86,7 +86,7 @@ const step = async (name, fn) => { await fn(); console.log("✓", name); };
   });
   await step("ses iki yönde akar", async () => {
     for (const p of [ayse, berk]) await p.locator(".side-link", { has: p.locator('use[href="#i-volume-2"]') }).first().click();
-    const stats = p => p.evaluate(async () => (await import("/static/js/views/voice.js")).V.stats);
+    const stats = p => p.evaluate(async () => (await import(document.querySelector("script[type=module]").src.replace("main.js", "") + "views/voice.js")).V.stats);
     for (const p of [ayse, berk]) {
       let st;
       for (let i = 0; i < 24; i++) { st = await stats(p); if (Object.values(st.peers || {}).some(x => x.bitrate > 5)) break; await p.waitForTimeout(500); }
@@ -96,12 +96,12 @@ const step = async (name, fn) => { await fn(); console.log("✓", name); };
     await ayse.shot("ses");
     await ayse.locator('.vc[aria-label="Çizim tahtası"]').click(); await berk.locator(".toast", { hasText: "çizim tahtasını açtı" }).locator("button", { hasText: "Katıl" }).click();
     const r = await ayse.locator(".bd-paper").boundingBox(); await ayse.mouse.move(r.x + 60, r.y + 60); await ayse.mouse.down(); await ayse.mouse.move(r.x + 220, r.y + 140, { steps: 12 }); await ayse.mouse.up();
-    await berk.waitForFunction(async () => (await import("/static/js/voice/board.js")).board.digest().startsWith("0:1:")); await ayse.shot("tahta");
+    await berk.waitForFunction(async () => (await import(document.querySelector("script[type=module]").src.replace("main.js", "") + "voice/board.js")).board.digest().startsWith("0:1:")); await ayse.shot("tahta");
     const q = await berk.locator(".bd-paper").boundingBox(), ink = p => p.evaluate(() => { const c = document.querySelector(".bd-canvas"); return c.getContext("2d").getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v); });
     await berk.mouse.move(q.x + 60, q.y + 60); await berk.mouse.down(); await berk.mouse.move(q.x + 160, q.y + 90, { steps: 8 }); await berk.waitForTimeout(150); // çizerken temizlenirse karşıda yarım çizgi kalmaz
     await ayse.locator(".bd-bar").getByLabel("Diğer").click(); await ayse.locator(".menu button", { hasText: "Tahtayı temizle" }).click(); await ayse.locator("dialog button", { hasText: "Temizle" }).click(); await berk.locator(".toast", { hasText: "tahtayı temizledi" }).waitFor();
     await berk.mouse.up(); await ayse.waitForTimeout(300); assert.equal(await ink(ayse), false);
-    for (const p of [ayse, berk]) await p.evaluate(async () => (await import("/static/js/views/voice.js")).leaveVoice());
+    for (const p of [ayse, berk]) await p.evaluate(async () => (await import(document.querySelector("script[type=module]").src.replace("main.js", "") + "views/voice.js")).leaveVoice());
   });
   await step("Çiz Bakalım: çizgi karşıda belirir, doğru tahmin turu bitirir", async () => {
     const pixels = p => p.evaluate(() => { const c = document.querySelector(".paint"); return c.getContext("2d").getImageData(0, 0, c.width, c.height).data.reduce((s, v) => (s * 31 + v) | 0, 7); });
@@ -117,7 +117,7 @@ const step = async (name, fn) => { await fn(); console.log("✓", name); };
   await step("günün kelimesi, rozetler, rol paneli ve otomatik koruma", async () => {
     await ayse.goto(`${URL}/#/kelime`); await ayse.locator(".word-board").waitFor(); await ayse.keyboard.type("kalem"); await ayse.keyboard.press("Enter");
     await ayse.waitForFunction(() => document.querySelectorAll(".word-row:first-child .word-tile:is(.hit, .near, .none)").length === 5); await ayse.shot("gunun-kelimesi");
-    await ayse.evaluate(async () => (await import("/static/js/views/profile.js")).fullProfile((await import("/static/js/store.js")).S.me.id, "rozetler")); await ayse.locator(".bdg:not(.locked)", { hasText: "Kurucu" }).waitFor(); await ayse.shot("rozetler"); await ayse.keyboard.press("Escape");
+    await ayse.evaluate(async () => (await import(document.querySelector("script[type=module]").src.replace("main.js", "") + "views/profile.js")).fullProfile((await import(document.querySelector("script[type=module]").src.replace("main.js", "") + "store.js")).S.me.id, "rozetler")); await ayse.locator(".bdg:not(.locked)", { hasText: "Kurucu" }).waitFor(); await ayse.shot("rozetler"); await ayse.keyboard.press("Escape");
     const role = await ayse.api("POST", `/servers/${sid}/roles`, { name: "Valorant", color: "#fb7185", perms: 0, hoist: false });
     await ayse.api("POST", `/channels/${text}/role-panels`, { title: "Ne oynuyorsun?", multi: true, options: [{ role_id: role.id }] });
     await berk.locator(".role-opt", { hasText: "Valorant" }).click(); await berk.locator('.role-opt[aria-checked="true"]').waitFor();
@@ -148,10 +148,10 @@ const step = async (name, fn) => { await fn(); console.log("✓", name); };
       await ayse.goto(`${URL}/#/${hash}`); await ayse.waitForSelector(".view > *"); await ayse.shot(n);
     }
     for (const s of ["hesap", "profil", "gizlilik", "gorunum", "ses", "bildirim", "kisayol", "hakkinda"]) {
-      await ayse.evaluate(async s => (await import("/static/js/views/settings.js")).openSettings(s), s); await ayse.waitForSelector("dialog[open]"); await ayse.shot(`ayar-${s}`);
+      await ayse.evaluate(async s => (await import(document.querySelector("script[type=module]").src.replace("main.js", "") + "views/settings.js")).openSettings(s), s); await ayse.waitForSelector("dialog[open]"); await ayse.shot(`ayar-${s}`);
       await ayse.keyboard.press("Escape"); await ayse.waitForSelector("dialog", { state: "detached" });
     }
-    await ayse.evaluate(async id => (await import("/static/js/views/server-settings.js")).openServerSettings(id), sid); await ayse.waitForSelector("dialog[open]"); await ayse.shot("sunucu-ayarlari");
+    await ayse.evaluate(async id => (await import(document.querySelector("script[type=module]").src.replace("main.js", "") + "views/server-settings.js")).openServerSettings(id), sid); await ayse.waitForSelector("dialog[open]"); await ayse.shot("sunucu-ayarlari");
   });
   await step("telefonda yatay kaydırma yok", async () => {
     const m = await person("mobil", { ...devices["iPhone 13"], defaultBrowserType: undefined, permissions: [] });

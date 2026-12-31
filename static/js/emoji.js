@@ -9,7 +9,7 @@ let groups = null, loading, tone = +localStorage.getItem("scord_tone") || 0;
 /** Aramada büyük/küçük harf ve Türkçe karakter farkını yok sayar. */
 export const fold = s => s.toLocaleLowerCase("tr").normalize("NFD").replace(/\p{M}/gu, "").replaceAll("ı", "i");
 
-export const loadEmoji = () => loading ||= fetch("/static/emoji.json").then(r => { if (!r.ok) throw new Error("Emojiler yüklenemedi."); return r.json(); })
+export const loadEmoji = () => loading ||= fetch(new URL("../emoji.json", import.meta.url)).then(r => { if (!r.ok) throw new Error("Emojiler yüklenemedi."); return r.json(); })
   .then(raw => (groups = raw.map(([name, list], i) => ({ name, icon: GROUP_ICONS[i], items: list.map(([value, label, words, toned]) => { const codes = words.split("|")[0].split(" "); return { value, name: label, code: codes[0], codes, toned, key: fold(`${words.replace("|", " ")} ${label}`) }; }) }))))
   .catch(e => { loading = null; throw e; });
 

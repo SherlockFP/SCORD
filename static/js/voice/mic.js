@@ -40,9 +40,9 @@ export async function prepare() {
   dest ||= new MediaStreamAudioDestinationNode(ctx);
   if (!navigator.mediaDevices?.getUserMedia) return configure(); // https değil: worklet de yoktur, yalnızca dinlenir
   if (FAST) {
-    if (!gate) { gate = new Worker("/static/js/voice/gate-worker.js", { type: "module" }); gate.onmessage = heard; }
+    if (!gate) { gate = new Worker(new URL("./gate-worker.js", import.meta.url), { type: "module" }); gate.onmessage = heard; }
   } else {
-    loading ||= ctx.audioWorklet.addModule("/static/js/voice/gate-worklet.js").catch(e => { loading = null; throw e; });
+    loading ||= ctx.audioWorklet.addModule(new URL("./gate-worklet.js", import.meta.url)).catch(e => { loading = null; throw e; });
     await loading;
     if (!gate) { gate = new AudioWorkletNode(ctx, "scord-gate"); gate.connect(dest); gate.port.onmessage = heard; }
   }

@@ -22,7 +22,7 @@ const INDEX = [
   ["profil", "Profil fotoğrafı", "avatar resim"], ["profil", "Kapak görseli", "banner arka plan"], ["profil", "Profil rengi", "vurgu"], ["profil", "Görünen ad", "isim"], ["profil", "Zamirler"], ["profil", "Hakkında", "biyografi bio"], ["profil", "Doğum günü", "yaş tarih"],
   ["gizlilik", "Sana kim yazabilir?", "dm özel mesaj istek"], ["gizlilik", "Çevrimiçi durumu", "görünmez boşta rahatsız etme"], ["gizlilik", "Okundu bilgisi", "görüldü mavi tik"], ["gizlilik", "Özel durum", "emoji etkinlik oynuyor"], ["gizlilik", "Engellenenler", "blok"],
   ["gorunum", "Tema", "karanlık açık gece gün okyanus orman renk"], ["gorunum", "Vurgu rengi", "accent renk"], ["gorunum", "Yoğunluk", "sıkı rahat kompakt"], ["gorunum", "Yazı boyutu", "font punto büyük"], ["gorunum", "Sohbet zemini", "arka plan desen noktalı"], ["gorunum", "Hareket", "animasyon azalt"],
-  ["gorunum", "Enter ile gönder", "klavye mesaj"], ["gorunum", "24 saatlik saat", "zaman biçimi"], ["gorunum", "Bağlantı önizlemeleri", "youtube gömülü embed"], ["gorunum", "Seviye ve XP", "puan"],
+  ["gorunum", "Enter ile gönder", "klavye mesaj"], ["gorunum", "24 saatlik saat", "zaman biçimi"], ["gorunum", "Fotoğrafları küçülterek gönder", "resim kalite boyut internet veri"], ["gorunum", "Bağlantı önizlemeleri", "youtube gömülü embed"], ["gorunum", "Seviye ve XP", "puan"],
   ["ses", "Mikrofon", "giriş aygıt"], ["ses", "Hoparlör", "kulaklık çıkış aygıt"], ["ses", "Mikrofon düzeyi", "ses yüksekliği"], ["ses", "Çıkış düzeyi", "ses yüksekliği"], ["ses", "Kendini dinle", "mikrofon testi deneme"],
   ["ses", "Konuşma biçimi", "bas konuş ptt ses algılama tuş"], ["ses", "Ses eşiği", "hassasiyet"], ["ses", "Gürültü engelleme"], ["ses", "Yankı giderme"], ["ses", "Otomatik kazanç"], ["ses", "Ses kalitesi", "bit hızı müzik"], ["ses", "Gecikme", "ping tampon"], ["ses", "Kamera", "görüntü video"], ["ses", "Ekran paylaşımı akıcılığı", "fps yayın"],
   ["bildirim", "Masaüstü bildirimleri", "izin"], ["bildirim", "Uygulama sesleri", "bildirim efekt ses panosu"], ["bildirim", "Ses yüksekliği"], ["bildirim", "Özel mesajlar"], ["bildirim", "Bahsetmeler ve yanıtlar", "mention"], ["bildirim", "Arkadaşlık", "istek el salla"], ["bildirim", "Sohbete özel bildirimler", "sustur sessiz kanal sunucu bahsetme"],
@@ -269,6 +269,7 @@ function gorunum(el) {
       line("Hareket", "Azaltılmış seçenekte geçişler ve çizim animasyonları durur.", segmented([["tam", "Tam"], ["az", "Azaltılmış"]], pref("motion"), v => setPref("motion", v), "Hareket")),
       prefToggle("enterSends", "Enter ile gönder", "Kapalıyken Enter alt satıra geçer, Ctrl+Enter gönderir."),
       prefToggle("clock24", "24 saatlik saat", "Kapalıyken saatler ÖÖ ve ÖS ile yazılır."),
+      prefToggle("shrink", "Fotoğrafları küçülterek gönder", "Daha hızlı yüklenir, konum bilgisi silinir. Özgün boyutta göndermek için kapat."),
       prefToggle("embeds", "Bağlantı önizlemeleri", "Video ve görsel bağlantıları sohbetin içinde açılır."),
       prefToggle("showXp", "Seviye ve XP", "Profil kartlarında sunucudaki seviyeyi gösterir."), h("div.row.end", null, reset)));
   return on("prefs me_update", key => { if (typeof key !== "string" || key === "clock24") drawPreview(); });

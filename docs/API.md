@@ -120,7 +120,7 @@ Lobi ve sonuç mesajda (`kind=game`), süren oyun sunucunun belleğindedir; sunu
 
 ## WebSocket `/ws`: `{"t":ad,"d":veri}`
 
-Bağlanınca `ready {me,servers:[Server],dms:[Channel],relations:[{kind:friend|in|out|blocked,since,user}],streaks:[Streak],unseen:n (arkadaşlık istekleri hariç),voice:{channelId:[VoiceState]},calls:[{channel_id,from:User,age:ms}] (kişiyi şu anda çaldıran aramalar),saved:[mesajId],reminders:[Reminder],scheduled:[Scheduled]}`. Kapanış kodları: 4001 = oturum yok ya da kapatıldı, 1009 = ileti 128 bin karakteri aştı, 1013 = istemci yetişemedi ya da 20'den fazla bağlantısı var. `rtc` ve `dm_rtc` dışındaki istemci olayları en çok 4096 karakterdir.
+Bağlanınca `ready {config,me,servers:[Server],dms:[Channel],relations:[{kind:friend|in|out|blocked,since,user}],streaks:[Streak],unseen:n (arkadaşlık istekleri hariç),voice:{channelId:[VoiceState]},calls:[{channel_id,from:User,age:ms}] (kişiyi şu anda çaldıran aramalar),saved:[mesajId],reminders:[Reminder],scheduled:[Scheduled]}`. Kapanış kodları: 4001 = oturum yok ya da kapatıldı, 1009 = ileti 128 bin karakteri aştı, 1013 = istemci yetişemedi ya da 20'den fazla bağlantısı var. `rtc` ve `dm_rtc` dışındaki istemci olayları en çok 4096 karakterdir.
 
 ### Sunucudan
 - `message {message,nonce,server_id}` · `message_update Message` · `message_delete {id,channel_id,thread_id,last_message_id}` · `reaction {message_id,channel_id,reactions}` · `typing {channel_id,thread_id,user}` · `read {channel_id,last_read_id,mentions}` (kendi cihazlarına) · `dm_read {channel_id,user_id,last_read_id}` (özel sohbette karşı taraf okudu) · `mention {channel_id,mentions}` (yeni okunmamış bahsetme sayısı)

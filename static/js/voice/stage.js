@@ -7,7 +7,7 @@ import { pickEmoji, quickEmojis } from "../emoji.js";
 import { scene } from "../art.js";
 import { userMenu } from "../views/profile.js";
 import { SOUNDBOARD } from "../sfx.js";
-import { V, setPtt, startCamera, volumeOf } from "./engine.js";
+import { V, setPtt, stageShown, startCamera, volumeOf } from "./engine.js";
 import { mic } from "./mic.js";
 import { board as drawing, boardView, toggleBoard } from "./board.js";
 import { watchPlayer, watchQueue, watching } from "./watch.js";
@@ -244,6 +244,6 @@ export function voiceStage(ch) {
   const ro = new ResizeObserver(() => { board.classList.add("still"); place(); requestAnimationFrame(() => board.classList.remove("still")); });
   ro.observe(board);
   document.addEventListener("fullscreenchange", drawBar);
-  draw();
-  return { el, shrink() { if (el.classList.contains("expanded")) resize(); }, destroy() { offs.forEach(f => f()); ro.disconnect(); clear(); clearInterval(clock); cancelAnimationFrame(frame); document.removeEventListener("fullscreenchange", drawBar); } };
+  draw(); stageShown(1);
+  return { el, shrink() { if (el.classList.contains("expanded")) resize(); }, destroy() { stageShown(-1); offs.forEach(f => f()); ro.disconnect(); clear(); clearInterval(clock); cancelAnimationFrame(frame); document.removeEventListener("fullscreenchange", drawBar); } };
 }

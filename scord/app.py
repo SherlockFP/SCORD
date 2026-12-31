@@ -1,20 +1,18 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
-from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
-from . import (auth, automod, community, daily, db, dms, gallery, games, legacy, media, messages, p2p, party, progress, role_panels, saved, scheduled, servers, social, storage, voice, ws)
+from . import (assets, auth, automod, community, daily, db, dms, gallery, games, legacy, media, messages, p2p, party, progress, role_panels, saved, scheduled, servers, social, storage, voice, ws)
 from .core import same_origin
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
-ROOT = Path(__file__).parent.parent
 
 
 @asynccontextmanager
@@ -66,9 +64,13 @@ async def guard(request: Request, call_next):
     r.headers["X-Content-Type-Options"] = "nosniff"
     r.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     r.headers.setdefault("Content-Security-Policy", CSP)
-    if request.url.path.startswith("/static/fonts/"):
-        r.headers["Cache-Control"] = "public, max-age=31536000, immutable"
-    elif not request.url.path.startswith("/uploads/"):
+    path = request.url.path
+    # eski sürümü isteyen açık sekme güncel dosyayı alır ama saklamaz
+    if (path.startswith("/static/fonts/") or path.startswith("/v/") and path.split("/")[2] == assets.page()[0]) and r.status_code < 400:
+        r.headers["Cache-Control"] = assets.FOREVER
+    elif path == "/static/logo.svg":
+        r.headers["Cache-Control"] = "public, max-age=86400"
+    elif not path.startswith("/uploads/"):
         r.headers["Cache-Control"] = "no-cache"  # ETag ile doğrulanır, sürüm numarası gerekmez
     return r
 
@@ -91,7 +93,14 @@ async def not_text(_, exc):  # tek kalmış UTF-16 yarısı (\ud800) ne kaydedil
 for module in (auth, servers, messages, dms, social, community, automod, progress, role_panels, games, party, daily, media, voice, ws, saved, scheduled, gallery, storage):
     app.include_router(module.api)
 
-app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+
+@app.get("/v/{build}/app.css")
+async def stylesheet(build: str):
+    return Response(assets.page()[2], media_type="text/css")
+
+
+app.mount("/v", assets.Versioned(directory=assets.STATIC), name="versioned")
+app.mount("/static", StaticFiles(directory=assets.STATIC), name="static")
 
 
 @app.api_route("/healthz", methods=["GET", "HEAD"])
@@ -111,4 +120,4 @@ async def friend_link(username: str):
 
 @app.api_route("/", methods=["GET", "HEAD"])
 async def index():
-    return FileResponse(ROOT / "static" / "index.html")
+    return HTMLResponse(assets.page()[1])

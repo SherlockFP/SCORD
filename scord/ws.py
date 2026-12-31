@@ -47,6 +47,7 @@ def idle(c, d):
 
 @api.websocket("/ws")
 async def socket(ws: WebSocket):
+    from . import community  # community → messages → ws döngüsü
     await ws.accept()
     token = ws.cookies.get(COOKIE)
     u = same_origin(ws.headers) and session_user(token)
@@ -57,7 +58,7 @@ async def socket(ws: WebSocket):
     c = hub.Conn(u["id"], ws, hash_token(token))
     first = u["id"] not in hub.conns
     hub.conns.setdefault(u["id"], set()).add(c)
-    c.send("ready", views.bootstrap(u))
+    c.send("ready", views.bootstrap(u) | {"config": community.client_config()})
     if first:
         presence_changed(u["id"])
     writer = asyncio.create_task(c.writer())

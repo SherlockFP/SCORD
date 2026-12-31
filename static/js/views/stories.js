@@ -191,7 +191,7 @@ export function storyComposer() {
   const m = modal({ title: "Yeni hikâye", size: "large story-new", body: h("div.sc", { ondragover: e => e.preventDefault(), ondrop: e => { e.preventDefault(); take(e.dataTransfer.files[0]); } }, preview, side), onclose: () => url && URL.revokeObjectURL(url),
     actions: [{ label: "Vazgeç" }, { label: "Paylaş", kind: "primary", icon: "send", run: async () => {
       let sent = null;
-      if (media) { progress.hidden = false; sent = (await api.upload(media, p => progress.firstChild.style.setProperty("scale", `${p} 1`)).finally(() => { progress.hidden = true; })).url; }
+      if (media) { progress.hidden = false; sent = (await api.upload(await api.photo(media), p => progress.firstChild.style.setProperty("scale", `${p} 1`)).finally(() => { progress.hidden = true; })).url; }
       await api.post("/stories", { media: sent, text: text.value, bg: sent ? "" : bg });
       toast("Hikâyen yayında.", { kind: "ok", ms: 2500 });
     } }] });

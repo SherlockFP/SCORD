@@ -2,7 +2,7 @@
 import * as api from "./api.js";
 import { S, emit, on, pref, putUser } from "./store.js";
 import { connect, disconnect } from "./socket.js";
-import { $, button, field, fill, h, iconButton, oops, setIcon, toast } from "./ui.js";
+import { $, button, field, fill, h, iconButton, setIcon, toast } from "./ui.js";
 import { parse } from "./router.js";
 import { mountShell } from "./shell.js";
 import "./notify.js";
@@ -71,9 +71,8 @@ function authScreen(mode = "login") {
   username.focus();
 }
 
-async function start() {
+function start() {
   fill(app, h("div.splash", null, h("img.logo", { src: "/static/logo.svg", width: 72, height: 72, alt: "" }), h("span.muted", { role: "status" }, "Bağlanıyor…")));
-  try { S.config = await api.get("/config"); } catch (e) { oops(e); }
   connect();
 }
 
@@ -83,7 +82,7 @@ on("ready", () => {
   if (!shell) shell = mountShell(app);
   else if (!["friends", "home"].includes(S.route.name)) emit("route", S.route); // yeniden bağlanınca açık görünüm eksik olanı baştan alır; bu ikisi "ready" ile kendini tazeler, yazılan yazı silinmesin
 });
-on("unauthorized", () => { disconnect(); S.me = null; authScreen(); });
+on("unauthorized", () => { disconnect(); S.me = null; authScreen(/^#\/(davet|ekle)\//.test(location.hash) ? "register" : "login"); });
 on("error", d => toast(d.message, { kind: "error" }));
 
 export async function logout() {
@@ -93,4 +92,4 @@ export async function logout() {
 }
 
 applyPrefs();
-fetch("/api/auth/me").then(r => r.ok ? start() : authScreen(/^#\/(davet|ekle)\//.test(location.hash) ? "register" : "login")).catch(() => { authScreen(); toast("Sunucuya ulaşılamadı.", { kind: "error" }); });
+start(); // oturum yoksa sunucu 4001 ile kapatır ve giriş ekranı açılır

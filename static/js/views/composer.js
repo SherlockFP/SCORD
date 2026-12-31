@@ -176,7 +176,7 @@ function uploadItem(file, onchange) {
     const done = () => { const w = el.naturalWidth || el.videoWidth, hgt = el.naturalHeight || el.videoHeight; if (w && w <= 1e4 && hgt <= 1e4) Object.assign(item, { w, h: hgt }); resolve(); };
     el.onload = el.onloadedmetadata = el.onerror = done; setTimeout(done, 4000); el.src = item.preview;
   });
-  item.ready = () => item.task ||= Promise.all([api.upload(file, p => { item.p = p; item.onprogress?.(); onchange?.(); }), measure()])
+  item.ready = () => item.task ||= Promise.all([api.photo(file).then(f => api.upload(f, p => { item.p = p; item.onprogress?.(); onchange?.(); })), measure()])
     .then(([up]) => { item.p = 1; item.error = null; onchange?.(); return { ...up, w: item.w, h: item.h }; }).catch(e => { item.task = null; item.error = e.message; onchange?.(); throw e; });
   item.ready().catch(() => {});
   return item;

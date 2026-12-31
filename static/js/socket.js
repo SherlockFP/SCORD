@@ -43,6 +43,7 @@ function replaceChannel(ch) {
 
 const reducers = {
   ready(d) {
+    S.config = d.config;
     d.me.settings = withPending(d.me.settings); S.me = d.me; putUser({ ...d.me, status: d.me.status === "invisible" ? "offline" : d.me.status });
     S.servers = new Map(d.servers.map(s => [s.id, s]));
     S.dms = new Map(d.dms.map(c => [c.id, c]));

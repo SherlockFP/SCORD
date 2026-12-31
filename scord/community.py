@@ -240,7 +240,12 @@ def _env_list(name: str) -> list[str]:
 
 
 @api.get("/config")
-async def config(me: Me):  # TURN parolası yalnızca oturumu olana gider
+async def config(me: Me):
+    return client_config()
+
+
+def client_config() -> dict:
+    """TURN parolası içerir: yalnızca oturumu olana gider. "ready" ile de gelir ki açılışta ayrı istek beklenmesin."""
     ice = [{"urls": _env_list("SCORD_STUN_URLS") or ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"]}]
     turn = _env_list("SCORD_TURN_URLS")
     user, credential = (os.environ.get(k, "").strip() for k in ("SCORD_TURN_USERNAME", "SCORD_TURN_CREDENTIAL"))

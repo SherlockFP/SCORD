@@ -1,6 +1,6 @@
 # Arayüz yapısı
 
-Derleme adımı yok: `static/js` içindeki ES modülleri doğrudan yüklenir. Kütüphane eklenmez.
+Derleme adımı yok: `static/js` içindeki ES modülleri doğrudan yüklenir. `scord/assets.py` sayfaya bunları sürümlü adresle (`/v/<sürüm>/...`, süresiz önbellek) yazar ve CSS dosyalarını birleştirir; dosya değişince sürüm de değişir. Bu yüzden modülden başka dosyaya `/static/...` yerine `new URL("...", import.meta.url)` ile ulaşın. Kütüphane eklenmez.
 
 - `store.js` tek durum `S`, `on/emit`, yetki ve görünen ad yardımcıları, tercihler (`pref/setPref/DEFAULTS`). `socket.js` sunucu olaylarını **önce** `S`'ye işler, sonra aynı adla yayınlar; görünümler `on("message", ...)` ile dinler ve yalnızca kendi DOM'unu günceller.
 - `ui.js` öğe kurma `h("div.sınıf", props, ...çocuk)`, `icon`, `button`, `iconButton`, `avatar`, `modal`, `confirmBox`, `promptBox`, `menu`, `popover`, `toast`, `busy`, `oops`, form parçaları, zaman. `format.js` mesaj metni. `api.js` HTTP. `router.js` görünümler: `registerView(ad, (el, route) => temizlik)`.

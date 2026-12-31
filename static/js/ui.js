@@ -27,7 +27,7 @@ export const $ = (sel, root = document) => root.querySelector(sel);
 
 // Simgeler sayfaya bir kez gömülür: her <use> ayrı istek yapmaz, sunucu kapalıyken de görünür.
 const xlink = name => `#i-${name}`;
-fetch("/static/icons.svg").then(r => r.text()).then(t => {
+fetch(new URL("../icons.svg", import.meta.url)).then(r => r.text()).then(t => {
   const sheet = document.importNode(new DOMParser().parseFromString(t, "image/svg+xml").documentElement, true);
   for (const s of sheet.children) s.id = `i-${s.id}`;
   sheet.style.display = "none";

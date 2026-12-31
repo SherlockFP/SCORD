@@ -9,6 +9,7 @@ assert.match(out, /a=fmtp:111 minptime=10;useinbandfec=1;usedtx=0;maxaveragebitr
 assert.equal(out.match(/a=fmtp:111/g).length, 1);
 assert.deepEqual(out.match(/a=ptime:\d+/g), ["a=ptime:10"]);
 assert.ok(out.includes("a=fmtp:63 111/111") && out.includes("a=fmtp:96 x=1") && out.endsWith("\r\n"));
+assert.match(tuneSdp(sdp, { bitrate: 96000, ptime: 10, dtx: true }), /usedtx=1/);
 assert.equal(tuneSdp(out, { bitrate: 96000, ptime: 10 }), out);
 
 assert.equal(targetBitrate("yuksek", 96, 1), 96000);

@@ -1,4 +1,6 @@
 // HTTP istemcisi. Hata durumunda sunucunun Türkçe mesajıyla Error fırlatır.
+import { pref } from "./store.js";
+
 export class ApiError extends Error {
   constructor(message, status) { super(message); this.status = status; }
 }
@@ -28,6 +30,22 @@ export const post = (path, body = {}) => request("POST", path, body);
 export const put = (path, body = {}) => request("PUT", path, body);
 export const patch = (path, body = {}) => request("PATCH", path, body);
 export const del = (path, body) => request("DELETE", path, body);
+
+/** Fotoğrafı en uzun kenarı `max` olacak biçimde WebP yapar (konum bilgisi de silinir). Kazanç yoksa ya da canlandırmalıysa dosyayı olduğu gibi döndürür. */
+export async function shrink(file, max = 2560) {
+  if (!/^image\/(png|jpeg)$/.test(file.type) || file.size < 400_000) return file;
+  if (file.type === "image/png" && /acTL/.test(await file.slice(0, 4096).text())) return file; // canlı PNG
+  const img = await createImageBitmap(file).catch(() => null);
+  if (!img) return file;
+  const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+  const ctx = c.getContext("2d"); ctx.imageSmoothingQuality = "high"; ctx.drawImage(img, 0, 0, c.width, c.height); img.close();
+  const blob = await new Promise(r => c.toBlob(r, "image/webp", .88));
+  return blob?.type === "image/webp" && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, "") + ".webp", { type: blob.type }) : file;
+}
+
+/** Kullanıcının tercihine göre küçültülmüş ya da özgün dosya. */
+export const photo = async file => pref("shrink") ? shrink(file) : file;
 
 /** Dosyayı yükler → {url,name,size,type}. onProgress(0..1) isteğe bağlı. */
 export function upload(file, onProgress) {
