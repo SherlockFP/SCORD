@@ -73,7 +73,7 @@ export const relation = id => S.relations.get(id)?.kind || null;
 
 // ── Tercihler: sunucuda hesaba bağlı saklanır, anında uygulanır ──
 export const DEFAULTS = {
-  theme: "gece", accent: "", density: "rahat", fontSize: 15, motion: "tam", background: "yok",
+  theme: "klasik", accent: "", density: "rahat", fontSize: 15, motion: "tam", background: "yok",
   enterSends: true, clock24: true, showXp: true, embeds: true,
   sounds: true, soundVolume: 60, desktop: false, notifyDm: true, notifyMention: true, notifyFriends: true, muted: {},
   micId: "", speakerId: "", cameraId: "", inputVolume: 100, outputVolume: 100, noise: true, echo: true, gain: true,

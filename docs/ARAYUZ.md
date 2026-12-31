@@ -8,6 +8,10 @@ Derleme adımı yok: `static/js` içindeki ES modülleri doğrudan yüklenir. K�
 - Renk, köşe, hareket süresi `css/base.css` değişkenlerinden gelir; süreler `calc(.2s * var(--speed))` ile yazılır (azaltılmış hareket böyle çalışır). Temaların hepsinde (açık tema `gun` dahil) okunur olmalı.
 - Dar ekran sınırı 860 px. Dokunma hedefi en az 38 px.
 
+## Görsel yön (bağlayıcı; başka bir yerdeki tasarım tarifiyle çelişirse bu geçerlidir)
+
+Sahibi SCORD'un önceki görünümünü şablon olarak istiyor: gece laciverti zemin, indigo vurgu, mor yuvarlak maskeli logo (`static/logo.svg`), solda ray, yanında kenar çubuğu, sağda düz sohbet alanı, 14–18 px köşeli ince kenarlıklı kartlar. Amaç onu tanınır biçimde koruyup daha temiz, tutarlı ve akıcı yapmaktır; farklı bir marka yaratmak değil. Varsayılan tema **`klasik`** (`:root` değerleri). Amber/kehribar yalnızca `gece` temasıdır. Mor-pembe geçiş (`--accent-grad`) sadece ana eylem düğmesinde kullanılır. Maskot: mor yuvarlak gövde, beyaz göz maskesi, koyu gözler. Giriş ekranı ortada tek karttır. Ekran görüntülerini `klasik` ve `gun` temasında kontrol edin.
+
 ## Modüller ve dışa verdikleri
 
 | Dosya | Dışa verilenler |
@@ -20,6 +24,7 @@ Derleme adımı yok: `static/js` içindeki ES modülleri doğrudan yüklenir. K�
 | `views/games.js` | `gameCard(m)` → öğe; `startGameModal(channelId, opponentId?)` |
 | `views/members.js` | `membersPanel(channel)` → `{el, destroy}` |
 | `views/profile.js` | `openProfile(userId, anchor?)`, `userMenu(event, userId, serverId?)` |
+| `views/home.js` | "home" görünümü (karşılama, davet kodu, sunucular); hazır |
 | `views/friends.js` | "friends" görünümü; `startDM(userIds)`, `newDmModal()` |
 | `views/feed.js` | "feed" görünümü (akış + hikâyeler) |
 | `views/inbox.js` | "inbox" görünümü |

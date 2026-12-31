@@ -47,19 +47,19 @@ export function mountShell(root) {
     const r = S.route, ch = r.name === "channel" && channel(r.channelId);
     if (ch?.server_id) { last[ch.server_id] = ch.id; localStorage.setItem(LAST, JSON.stringify(last)); }
     const known = r.name === "channel" ? ch : (r.name === "events" || r.name === "leaderboard" || r.name === "server") ? S.servers.has(r.serverId) : true;
-    if (!known) return go("arkadaslar");
+    if (!known) return go("");
     cleanup?.(); cleanup = null;
     const key = `${r.name}:${r.channelId || r.serverId || ""}`;
     const el = h("section.view", { class: key !== shownKey ? "enter" : "" });
     shownKey = key;
     fill(main, el, bar);
-    const render = getView(r.name) || getView("friends");
+    const render = getView(r.name) || getView("home");
     cleanup = render(el, r) || null;
     closeNav(); drawRail(); drawSide();
   };
   listen("route", show);
   listen("server_remove channel_delete", d => {
-    if (S.route.serverId === d.id || S.route.channelId === d.id || (S.route.channelId && !channel(S.route.channelId))) go("arkadaslar");
+    if (S.route.serverId === d.id || S.route.channelId === d.id || (S.route.channelId && !channel(S.route.channelId))) go("");
   });
   listen("offline", () => { bar = h("div.conn-bar", { role: "status" }, icon("wifi-off", 16), "Yeniden bağlanıyor…"); main.append(bar); });
   listen("ready", () => { bar?.remove(); bar = null; });
@@ -90,7 +90,7 @@ function renderRail(el) {
   const requests = [...S.relations.values()].filter(r => r.kind === "in").length;
   const scroll = el.scrollTop;
   fill(el,
-    railItem("Ana sayfa", h("img", { src: "/static/logo.svg", width: 30, height: 30, alt: "", draggable: false }), () => go("arkadaslar"), { active: home, badge: requests + S.unseen, cls: "home" }),
+    railItem("Ana sayfa", icon("home", 22), () => go(""), { active: home, badge: requests + S.unseen, cls: "home" }),
     dms.map(c => railItem(channelName(c), c.kind === "dm" ? avatar(user(dmPeer(c).id), 48) : icon("users"), () => goChannel(c.id), { badge: dmUnread(c) })),
     h("hr"),
     [...S.servers.values()].map(s => {
@@ -148,6 +148,7 @@ function homeSide() {
   return [
     h("div.side-head", null, h("h1.grow", null, "SCORD"), iconButton("search", "Ara (Ctrl+K)", () => document.dispatchEvent(new CustomEvent("scord:switcher")))),
     h("div.side-scroll", null,
+      link("home", "Ana sayfa", "", { active: r === "home" }),
       link("users", "Arkadaşlar", "arkadaslar", { active: r === "friends", badge: requests }),
       link("newspaper", "Akış", "akis", { active: r === "feed" }),
       link("compass", "Keşfet", "kesfet", { active: r === "discover" }),

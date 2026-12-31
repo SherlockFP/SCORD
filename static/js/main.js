@@ -3,12 +3,12 @@ import * as api from "./api.js";
 import { S, emit, on, pref, putUser } from "./store.js";
 import { connect, disconnect } from "./socket.js";
 import { $, button, field, fill, h, iconButton, oops, toast } from "./ui.js";
-import { scene } from "./art.js";
 import { parse } from "./router.js";
 import { mountShell } from "./shell.js";
 import "./notify.js";
 import "./switcher.js";
 import "./views/chat.js";
+import "./views/home.js";
 import "./views/friends.js";
 import "./views/feed.js";
 import "./views/inbox.js";
@@ -22,7 +22,7 @@ let shell = null;
 export function applyPrefs() {
   const root = document.documentElement, st = S.me?.settings || JSON.parse(localStorage.getItem("scord_look") || "{}");
   const get = k => S.me ? pref(k) : st[k];
-  root.dataset.theme = get("theme") || "gece";
+  root.dataset.theme = get("theme") || "klasik";
   root.dataset.motion = get("motion") || "tam";
   root.dataset.density = get("density") || "rahat";
   document.body.dataset.bg = get("background") || "yok";
@@ -32,7 +32,8 @@ export function applyPrefs() {
     root.style.setProperty("--accent", accent);
     const [r, g, b] = [1, 3, 5].map(i => parseInt(accent.slice(i, i + 2), 16) / 255).map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
     root.style.setProperty("--on-accent", .2126 * r + .7152 * g + .0722 * b > .18 ? "#15120b" : "#fff");
-  } else { root.style.removeProperty("--accent"); root.style.removeProperty("--on-accent"); }
+    root.style.setProperty("--accent-grad", "none");
+  } else { root.style.removeProperty("--accent-grad"); root.style.removeProperty("--accent"); root.style.removeProperty("--on-accent"); }
   if (S.me) localStorage.setItem("scord_look", JSON.stringify(Object.fromEntries(["theme", "motion", "density", "background", "fontSize", "accent"].map(k => [k, pref(k)]))));
 }
 on("prefs me_update ready", applyPrefs);
@@ -57,15 +58,14 @@ function authScreen(mode = "login") {
       start();
     } catch (err) { error.textContent = err.message; submit.disabled = false; submit.classList.remove("loading"); }
   } },
-    h("div", null, h("h2", null, register ? "Aramıza katıl" : "Tekrar hoş geldin"), h("p.muted", { style: { marginTop: "6px" } }, register ? "Birkaç saniye sürer, e-posta gerekmez." : "Kaldığın yerden devam et.")),
+    h("div", null, h("h1", null, register ? "Aramıza katıl" : "SCORD'a hoş geldin"), h("p.muted", { style: { marginTop: "6px" } }, register ? "Birkaç saniye sürer, e-posta gerekmez." : "Kaldığın yerden devam et.")),
     field("Kullanıcı adı", username, register && "Küçük harf, rakam, nokta ve alt çizgi. En az 3 karakter."),
     register && field("Görünen ad", name),
     field("Parola", h("div.pass-wrap", null, password, reveal), register && "En az 8 karakter. Kurtarma e-postası olmadığı için bir yere not et."),
     error, submit,
     h("p.auth-switch", null, register ? "Zaten hesabın var mı? " : "Hesabın yok mu? ", h("button", { type: "button", onclick: () => authScreen(register ? "login" : "register") }, register ? "Giriş yap" : "Hesap oluştur")));
   fill(app, h("div.auth", null,
-    h("section.auth-art", null, h("div", null, h("div.scene", null, scene("giris")), h("h1", null, "Ekibin burada toplanıyor."), h("p", null, "Sohbet et, sesli takıl, oyun oyna, anılarını paylaş."))),
-    h("section.auth-form", null, form)));
+    h("section.auth-form", null, h("img", { src: "/static/logo.svg", width: 72, height: 72, alt: "" }), form)));
   username.focus();
 }
 
