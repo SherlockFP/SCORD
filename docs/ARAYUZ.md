@@ -4,7 +4,7 @@ Derleme adımı yok: `static/js` içindeki ES modülleri doğrudan yüklenir. K�
 
 - `store.js` tek durum `S`, `on/emit`, yetki ve görünen ad yardımcıları, tercihler (`pref/setPref/DEFAULTS`). `socket.js` sunucu olaylarını **önce** `S`'ye işler, sonra aynı adla yayınlar; görünümler `on("message", ...)` ile dinler ve yalnızca kendi DOM'unu günceller.
 - `ui.js` öğe kurma `h("div.sınıf", props, ...çocuk)`, `icon`, `button`, `iconButton`, `avatar`, `modal`, `confirmBox`, `promptBox`, `menu`, `popover`, `toast`, `busy`, `oops`, form parçaları, zaman. `format.js` mesaj metni. `api.js` HTTP. `router.js` görünümler: `registerView(ad, (el, route) => temizlik)`.
-- `innerHTML` kullanılmaz (XSS). Zamanlayıcı ve dinleyiciler temizlik fonksiyonunda kaldırılır. Metin Türkçedir, cümle düzeninde yazılır.
+- `keyed.js` `keyed(kutu)` anahtarlı liste eşitleme, `batch(fn)` olay toplama. `views/stories.js` hikâye tepsisi, izleyici (`openStory(id)`) ve oluşturucu. `innerHTML` kullanılmaz (XSS). Zamanlayıcı ve dinleyiciler temizlik fonksiyonunda kaldırılır. Metin Türkçedir, cümle düzeninde yazılır.
 - Renk, köşe, hareket süresi `css/base.css` değişkenlerinden gelir; süreler `calc(.2s * var(--speed))` ile yazılır (azaltılmış hareket böyle çalışır). Temaların hepsinde (açık tema `gun` dahil) okunur olmalı.
 - Dar ekran sınırı 860 px. Dokunma hedefi en az 38 px.
 
@@ -31,6 +31,7 @@ Sahibi SCORD'un önceki görünümünü şablon olarak istiyor: gece laciverti z
 | `views/discover.js` | "discover" ve "invite" görünümleri |
 | `views/events.js`, `views/leaderboard.js` | "events", "leaderboard" görünümleri |
 | `views/server-settings.js` | `openServerSettings(id, bolum?)` (`genel, roller, uyeler, emojiler, yasaklar, kayitlar, istatistik, tehlike`), `createServerFlow()`, `inviteModal(id)`, `createChannelModal(id, kategori?)`, `channelSettings(kanalId)` |
+| `views/server-modals.js` | sunucu kurma, davet, kanal pencereleri (server-settings.js üzerinden dışa verilir); `enterServer(id)`, `uploadImage(file, enUzunKenar)`, `imagePick(...)`, `loadError(e, tekrar)` |
 | `views/settings.js` | `openSettings(bolum?)`, `statusModal()` |
 | `views/voice.js` | `V` `{channelId, muted, deaf, video, screen, stats}`, `joinVoice(id)`, `leaveVoice()`, `toggleMute/Deaf/Camera/Screen()`, `setUserVolume(userId, yüzde)`, `voiceDock()` → öğe, `voiceStage(channel)` → `{el, destroy}`, `startCall(kanalId)` |
 | `voice/engine.js` | WebRTC motoru (arayüz içermez) |

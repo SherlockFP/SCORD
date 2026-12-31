@@ -81,15 +81,18 @@ export const DEFAULTS = {
 };
 export const pref = key => S.me?.settings?.[key] ?? DEFAULTS[key];
 export const isMuted = id => !!pref("muted")[id];
-let pending = {}, timer;
+let pending = {}, flying = {}, timer;
+/** Sunucudan gelen tercihlerin üstüne henüz yazılmamış olanları koyar; hızlı art arda değişiklik geri sıçramaz. */
+export const withPending = settings => ({ ...settings, ...flying, ...pending });
 export function setPref(key, value) {
   S.me.settings = { ...S.me.settings, [key]: value };
   pending[key] = value;
   emit("prefs", key);
   clearTimeout(timer);
   timer = setTimeout(async () => {
-    const settings = pending; pending = {};
+    const settings = flying = pending; pending = {};
     try { await (await import("./api.js")).patch("/me", { settings }); }
     catch (e) { emit("error", { message: "Tercihler kaydedilemedi. " + e.message }); }
+    if (flying === settings) flying = {};
   }, 500);
 }

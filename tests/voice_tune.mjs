@@ -20,8 +20,8 @@ assert.ok(threshold(0) === 0 && threshold(80) > threshold(30));
 const fine = { loss: 0, concealed: 0, jitter: 4 }, bad = { loss: .1, concealed: .05, jitter: 60 }, b = {};
 assert.equal(adaptBuffer(b, fine, 0), 0);
 for (let i = 0; i < 20; i++) adaptBuffer(b, bad, 0);
-assert.equal(b.target, 240);
-for (let i = 0; i < 40; i++) adaptBuffer(b, fine, 0);
+assert.equal(b.target, 150);
+for (let i = 0; i < 14; i++) adaptBuffer(b, fine, 0);
 assert.equal(b.target, 0);
 
 const r = {};

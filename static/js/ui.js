@@ -165,7 +165,7 @@ export const spinner = () => h("div.spinner", { role: "status", "aria-label": "Y
 
 // ── Menü ve açılır kutu ── (popover API: üst katman, dışarı tıklayınca kapanır)
 function place(el, x, y, { above = false } = {}) {
-  const r = el.getBoundingClientRect(), pad = 8;
+  const r = { width: el.offsetWidth, height: el.offsetHeight }, pad = 8; // offset*: açılış canlandırmasının ölçeği ölçüyü bozmaz
   if (above) y -= r.height;
   el.style.left = `${Math.max(pad, Math.min(x, innerWidth - r.width - pad))}px`;
   el.style.top = `${Math.max(pad, Math.min(y, innerHeight - r.height - pad))}px`;
@@ -173,10 +173,10 @@ function place(el, x, y, { above = false } = {}) {
 /** Kutuyu anchor (öğe ya da olay) yanında açar. side: bottom|top|right|left. {el, close} döndürür. */
 export function popover(anchor, content, { side = "bottom", class: cls = "", onclose } = {}) {
   const box = h("div.popover", { popover: "auto", class: cls }, content);
-  (anchor instanceof Element ? anchor.closest("dialog[open]") : null || [...document.querySelectorAll("dialog[open]")].at(-1) || document.body).append(box);
+  ((anchor instanceof Element && anchor.closest("dialog[open], .popover:popover-open")) || [...document.querySelectorAll("dialog[open]")].at(-1) || document.body).append(box);
   box.addEventListener("toggle", e => { if (e.newState === "closed") { box.remove(); onclose?.(); } });
   box.showPopover();
-  const b = box.getBoundingClientRect();
+  const b = { width: box.offsetWidth, height: box.offsetHeight };
   if (anchor instanceof Element) {
     const r = anchor.getBoundingClientRect();
     if (side === "right") place(box, r.right + 8 + b.width > innerWidth ? r.left - b.width - 8 : r.right + 8, r.top);
@@ -226,6 +226,7 @@ document.addEventListener("pointerover", e => {
   }, 350);
 });
 document.addEventListener("pointerdown", hideTip, true);
+on("route", hideTip); // sayfa değişince ipucu sahipsiz kalmasın
 
 // ── Zaman ──
 const TZ = "tr-TR";
