@@ -54,6 +54,11 @@ async def invalid(_, exc):
     return JSONResponse({"detail": "Gönderilen bilgi eksik ya da hatalı."}, 422)
 
 
+@app.exception_handler(OverflowError)
+async def too_large(_, exc):  # SQLite'ın 64 bitine sığmayan kimlik
+    return JSONResponse({"detail": "Bulunamadı."}, 404)
+
+
 for module in (auth, servers, messages, dms, social, community, games, media, voice, ws):
     app.include_router(module.api)
 

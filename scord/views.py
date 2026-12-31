@@ -2,7 +2,7 @@
 import json
 
 from . import db, hub, voice
-from .core import can_view, id_at, id_time, now, perms
+from .core import INVITE, can_view, id_at, id_time, now, perms
 
 
 def user(uid_or_row) -> dict:
@@ -27,6 +27,11 @@ def role(r) -> dict:
             "hoist": bool(r["hoist"]), "is_default": bool(r["is_default"])}
 
 
+def receipts(u) -> bool:
+    """Kullanıcı "görüldü" bilgisini paylaşıyor mu?"""
+    return json.loads(u["settings"]).get("receipts", True) is not False
+
+
 def _read_state(ch, uid: int) -> dict:
     r = db.one("SELECT last_id, mentions FROM reads WHERE channel_id=? AND user_id=?", ch["id"], uid)
     if r:
@@ -44,6 +49,8 @@ def channel(ch, uid: int | None = None) -> dict:
     if ch["server_id"] is None:
         d["members"] = [user(r) for r in db.rows(
             "SELECT u.* FROM channel_members m JOIN users u ON u.id=m.user_id WHERE m.channel_id=?", ch["id"])]
+        d["seen"] = {r["user_id"]: r["last_id"] for r in db.rows(
+            "SELECT r.user_id, r.last_id, u.settings FROM reads r JOIN users u ON u.id=r.user_id WHERE r.channel_id=?", ch["id"]) if receipts(r)}
     return d | (_read_state(ch, uid) if uid else {})
 
 
@@ -53,10 +60,10 @@ def emoji(e) -> dict:
 
 def server(s, uid: int) -> dict:
     """Bir üyenin gördüğü haliyle sunucu; göremediği kanallar listede yoktur."""
-    sid = s["id"]
+    sid, p = s["id"], perms(s["id"], uid)
     return {"id": sid, "name": s["name"], "icon": s["icon"], "banner": s["banner"], "description": s["description"],
-            "owner_id": s["owner_id"], "invite": s["invite"], "public": bool(s["public"]), "welcome": s["welcome"],
-            "welcome_channel": s["welcome_channel"], "perms": perms(sid, uid),
+            "owner_id": s["owner_id"], "invite": s["invite"] if p & INVITE else "", "public": bool(s["public"]), "welcome": s["welcome"],
+            "welcome_channel": s["welcome_channel"], "perms": p,
             "member_count": db.val("SELECT count(*) FROM members WHERE server_id=?", sid),
             "my_roles": [r[0] for r in db.rows("SELECT role_id FROM member_roles WHERE server_id=? AND user_id=?", sid, uid)],
             "roles": [role(r) for r in db.rows("SELECT * FROM roles WHERE server_id=? ORDER BY position DESC, id", sid)],
@@ -80,7 +87,10 @@ def messages(rs) -> list[dict]:
     marks = ",".join("?" * len(ids))
     users = {}
 
-    def who(uid):
+    def who(r):
+        uid = r["author_id"]
+        if uid is None and (name := json.loads(r["meta"]).get("legacy_author")):
+            return user(None) | {"name": name}  # eski sürümden aktarılan, sahibi henüz kayıt olmamış mesaj
         if uid not in users:
             users[uid] = user(uid)
         return users[uid]
@@ -100,12 +110,14 @@ def messages(rs) -> list[dict]:
     for r in rs:
         meta = json.loads(r["meta"])
         meta.pop("secret", None)  # taş-kağıt-makas seçimi gibi gizli oyun durumu istemciye gitmez
+        meta.pop("legacy_id", None)  # eski kimlik, hesabı geri almanın anahtarıdır
         if r["kind"] == "poll":
+            meta["closed"] = bool(meta.get("closed") or (meta.get("closes_at") and meta["closes_at"] <= now()))
             meta["votes"] = [votes.get(r["id"], {}).get(i, []) for i in range(len(meta.get("options", [])))]
         ref = replies.get(r["reply_to"])
         out.append({
-            "id": r["id"], "channel_id": r["channel_id"], "author": who(r["author_id"]), "content": r["content"], "kind": r["kind"],
-            "reply_to": ({"id": ref["id"], "author": who(ref["author_id"]), "content": ref["content"][:200], "kind": ref["kind"],
+            "id": r["id"], "channel_id": r["channel_id"], "author": who(r), "content": r["content"], "kind": r["kind"],
+            "reply_to": ({"id": ref["id"], "author": who(ref), "content": ref["content"][:200], "kind": ref["kind"],
                           "attachments": len(json.loads(ref["attachments"]))} if ref
                          else {"id": r["reply_to"], "deleted": True} if r["reply_to"] else None),
             "thread_id": r["thread_id"], "thread": threads.get(r["id"]), "attachments": json.loads(r["attachments"]), "meta": meta,

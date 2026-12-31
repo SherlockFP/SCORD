@@ -1,5 +1,5 @@
 // WebSocket bağlantısı ve sunucu olaylarının S'ye işlenmesi. İşlenen her olay aynı adla emit edilir.
-import { S, emit, putUser, channel } from "./store.js";
+import { S, emit, putUser, channel, withPending } from "./store.js";
 
 let ws, retry = 0, pingTimer, reconnectTimer, stopped = true;
 
@@ -60,10 +60,11 @@ const reducers = {
   },
   message_update(m) { putUser(m.author); },
   read(d) { const ch = channel(d.channel_id); if (ch) { ch.last_read_id = Math.max(ch.last_read_id || 0, d.last_read_id); ch.mentions = d.mentions; } },
+  dm_read(d) { const ch = channel(d.channel_id); if (ch) ch.seen = { ...ch.seen, [d.user_id]: d.last_read_id }; },
   mention(d) { const ch = channel(d.channel_id); if (ch) ch.mentions = d.mentions; },
   typing(d) { putUser(d.user); },
   user_update(u) { putUser(u); if (u.id === S.me.id) { const { status, ...rest } = u; Object.assign(S.me, rest); } },
-  me_update(m) { S.me = m; const { status, ...rest } = m; putUser(rest); },
+  me_update(m) { m.settings = withPending(m.settings); S.me = m; const { status, ...rest } = m; putUser(rest); },
   relation(d) { putUser(d.user); if (d.kind) S.relations.set(d.user.id, { kind: d.kind, since: d.since }); else S.relations.delete(d.user.id); },
   notification(n) { S.unseen++; if (n.actor) putUser(n.actor); },
   server_add(s) { S.servers.set(s.id, s); },

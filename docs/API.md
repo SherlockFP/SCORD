@@ -10,7 +10,7 @@ Kimlik doğrulama: `scord_session` HttpOnly çerezi. Dosyalar yalnızca `/upload
 - **Me** = User + `{banner, bio, pronouns, birthday:"MM-DD"|"", dm_policy: everyone|friends, settings:{}}` (status burada seçilen değer; `invisible` olabilir)
 - **Profile** = User + `{banner,bio,pronouns,birthday,created_at,relation:kind|null,note,mutual_servers:[{id,name,icon}],mutual_friends:[User],posts:int}`
 - **Role** `{id,name,color,position,perms,hoist,is_default}`
-- **Channel** `{id,server_id|null,kind: text|voice|dm|group,name,icon,topic,category,position,slowmode(sn),bitrate(kbps),view_roles:[id],send_roles:[id],owner_id,last_message_id}`; özel kanallarda `members:[User]`; kişiye özel yanıtlarda `last_read_id, mentions`. Ses kanallarının da yazılı sohbeti vardır.
+- **Channel** `{id,server_id|null,kind: text|voice|dm|group,name,icon,topic,category,position,slowmode(sn),bitrate(kbps),view_roles:[id],send_roles:[id],owner_id,last_message_id}`; özel kanallarda `members:[User]` ve `seen:{userId:last_read_id}` ("görüldü"; `settings.receipts=false` olanlar yer almaz); kişiye özel yanıtlarda `last_read_id, mentions`. Ses kanallarının da yazılı sohbeti vardır.
 - **Server** `{id,name,icon,banner,description,owner_id,invite,public,welcome,welcome_channel,perms,member_count,my_roles:[id],roles:[Role],emojis:[{id,name,url}],channels:[Channel]}`
 - **Member** `{user:User,nick,joined_at,xp,timeout_until,roles:[id]}`
 - **Message** `{id,channel_id,author:User,content,kind,reply_to:null|{id,author,content,kind,attachments:n}|{id,deleted:true},thread_id,thread:null|{count,last_id},attachments:[{url,name,size,type,w?,h?}],meta,reactions:[{emoji,users:[id]}],edited_at,pinned,created_at}`
@@ -81,7 +81,7 @@ Yetki bitleri (1<<n): 0 ADMIN, 1 MANAGE_SERVER, 2 MANAGE_ROLES, 3 MANAGE_CHANNEL
 Bağlanınca `ready {me,servers:[Server],dms:[Channel],relations:[{kind:friend|in|out|blocked,since,user}],unseen:n,voice:{channelId:[VoiceState]}}`. Kapanış kodu 4001 = oturum yok.
 
 ### Sunucudan
-- `message {message,nonce,server_id}` · `message_update Message` · `message_delete {id,channel_id,thread_id}` · `reaction {message_id,channel_id,reactions}` · `typing {channel_id,thread_id,user}` · `read {channel_id,last_read_id,mentions}` (kendi cihazlarına) · `mention {channel_id,mentions}` (yeni okunmamış bahsetme sayısı)
+- `message {message,nonce,server_id}` · `message_update Message` · `message_delete {id,channel_id,thread_id}` · `reaction {message_id,channel_id,reactions}` · `typing {channel_id,thread_id,user}` · `read {channel_id,last_read_id,mentions}` (kendi cihazlarına) · `dm_read {channel_id,user_id,last_read_id}` (özel sohbette karşı taraf okudu) · `mention {channel_id,mentions}` (yeni okunmamış bahsetme sayısı)
 - `user_update User` · `me_update Me` · `relation {user,kind|null,since}` · `notification Notification`
 - `server_add Server` · `server_update {id, ...değişen alanlar}` · `server_remove {id,reason: left|kicked|banned|deleted}` · `server_refresh Server` (rol/yetki/kanal görünürlüğü değişince kişiye özel tam hal)
 - `channel_create Channel` · `channel_update Channel` · `channel_delete {id,server_id}` (özel sohbetler için de; oluşturma kişiye özel haldedir) · `channels_order {server_id,items:[{id,category,position}]}`
