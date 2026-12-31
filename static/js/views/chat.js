@@ -40,7 +40,8 @@ export async function markRead(id, upto) {
 // ── Mesaj listesi ── (kanal ve konu panelinde aynı bileşen)
 function messageList(channelId, { threadId = null, intro } = {}) {
   const ch = () => channel(channelId);
-  const top = h("div.list-top"), msgs = h("div.msgs", { role: "log", "aria-label": threadId ? "Konu yanıtları" : "Mesajlar" }), end = h("div.list-end"), inner = h("div.list-in", null, top, msgs, end), scroller = h("div.chat-scroll", { tabIndex: 0, "aria-label": "Mesaj listesi" }, inner);
+  const seen = h("div.seen-by", { role: "status", hidden: true });
+  const top = h("div.list-top"), msgs = h("div.msgs", { role: "log", "aria-label": threadId ? "Konu yanıtları" : "Mesajlar" }), end = h("div.list-end"), inner = h("div.list-in", null, top, msgs, seen, end), scroller = h("div.chat-scroll", { tabIndex: 0, "aria-label": "Mesaj listesi" }, inner);
   const pill = h("button.jump-pill", { type: "button", hidden: true, onclick: () => toBottom(true) }), upPill = h("button.jump-pill up", { type: "button", hidden: true });
   const el = h("div.chat-list", null, upPill, scroller, pill);
   const byId = new Map(), pending = new Map();
@@ -130,7 +131,7 @@ function messageList(channelId, { threadId = null, intro } = {}) {
     byId.clear(); fill(msgs); before = r.more_before; after = r.more_after;
     insertPage(r.messages, "down");
     for (const m of outbox.values()) if (m.channel_id === channelId && (m.thread_id || null) === threadId && !after) onPending(m);
-    loaded = true; paintTop();
+    loaded = true; paintTop(); seenSoon();
   }
   /** around: gidilecek mesaj. Yoksa son sayfa; okunmamış varsa ayırıcıya konumlanır. */
   async function load(around) {
@@ -225,7 +226,16 @@ function messageList(channelId, { threadId = null, intro } = {}) {
     paintPill(); if (watching) readSoon();
   }
   const each = fn => rows().forEach(fn);
+  // "Görüldü": yalnızca özel sohbette, son mesaj benimse
+  const paintSeen = () => {
+    const c = ch(), last = [...rows()].at(-1)?.m;
+    const who = !threadId && c?.members && !after && last?.author.id === S.me.id && !last.nonce && last.kind !== "system" ? c.members.filter(u => u.id !== S.me.id && (c.seen?.[u.id] || 0) >= last.id) : [];
+    seen.hidden = !who.length;
+    if (who.length) { fill(seen, c.kind === "dm" ? ["Görüldü", icon("check-check", 14)] : [who.map(u => avatar(user(u.id), 16)), h("span", null, `${who.map(u => user(u.id).name).join(", ")} gördü`)]); if (stuck) keep(); }
+  };
+  const seenSoon = () => requestAnimationFrame(() => dead || paintSeen());
   const offs = [
+    on("message chat:sent chat:pending message_delete dm_read ready", seenSoon),
     on("message", ({ message: m, nonce }) => {
       if (here(m.channel_id, m.thread_id)) { if (!(nonce && settle(nonce, m))) arrive(m); }
       else if (!threadId && m.channel_id === channelId) { const e = byId.get(m.thread_id); if (e) { e.m.thread = { count: (e.m.thread?.count || 0) + 1, last_id: m.id }; paintThread(e); } }

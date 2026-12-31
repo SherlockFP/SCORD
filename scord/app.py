@@ -2,7 +2,7 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -72,7 +72,12 @@ async def health():
 
 @app.get("/i/{code}")
 async def invite_link(code: str):
-    return RedirectResponse(f"/#/davet/{code}")
+    return RedirectResponse(f"/#/davet/{quote(code)}")
+
+
+@app.get("/u/{username}")
+async def friend_link(username: str):
+    return RedirectResponse(f"/#/ekle/{quote(username)}")
 
 
 @app.api_route("/", methods=["GET", "HEAD"])

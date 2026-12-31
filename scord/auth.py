@@ -62,7 +62,7 @@ async def register(body: Credentials, request: Request, response: Response):
         fail(409, "Bu kullanıcı adı alınmış.")
     uid = new_id()
     accents = ["#f5a524", "#ff7a59", "#e5679a", "#9b8cff", "#4ea8f5", "#2fbfa7", "#7fb83d"]
-    db.insert("users", id=uid, username=username, name=name, **{"pass": password}, accent=accents[(uid >> 10) % len(accents)])
+    db.insert("users", id=uid, username=username, name=name, **{"pass": password}, accent=secrets.choice(accents))
     legacy.claim(uid, body.name or body.username, body.password)
     return _login(request, response, uid)
 

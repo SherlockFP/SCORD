@@ -19,7 +19,7 @@ const MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz"
 const INDEX = [
   ["hesap", "Kullanıcı adı"], ["hesap", "Parola", "şifre değiştir"], ["hesap", "Açık oturumlar", "cihaz çıkış güvenlik"], ["hesap", "Hesabı sil", "kapat kaldır"],
   ["profil", "Profil fotoğrafı", "avatar resim"], ["profil", "Kapak görseli", "banner arka plan"], ["profil", "Profil rengi", "vurgu"], ["profil", "Görünen ad", "isim"], ["profil", "Zamirler"], ["profil", "Hakkında", "biyografi bio"], ["profil", "Doğum günü", "yaş tarih"],
-  ["gizlilik", "Sana kim yazabilir?", "dm özel mesaj istek"], ["gizlilik", "Çevrimiçi durumu", "görünmez boşta rahatsız etme"], ["gizlilik", "Özel durum", "emoji etkinlik oynuyor"], ["gizlilik", "Engellenenler", "blok"],
+  ["gizlilik", "Sana kim yazabilir?", "dm özel mesaj istek"], ["gizlilik", "Çevrimiçi durumu", "görünmez boşta rahatsız etme"], ["gizlilik", "Okundu bilgisi", "görüldü mavi tik"], ["gizlilik", "Özel durum", "emoji etkinlik oynuyor"], ["gizlilik", "Engellenenler", "blok"],
   ["gorunum", "Tema", "karanlık açık gece gün okyanus orman renk"], ["gorunum", "Vurgu rengi", "accent renk"], ["gorunum", "Yoğunluk", "sıkı rahat kompakt"], ["gorunum", "Yazı boyutu", "font punto büyük"], ["gorunum", "Sohbet zemini", "arka plan desen noktalı"], ["gorunum", "Hareket", "animasyon azalt"],
   ["gorunum", "Enter ile gönder", "klavye mesaj"], ["gorunum", "24 saatlik saat", "zaman biçimi"], ["gorunum", "Bağlantı önizlemeleri", "youtube gömülü embed"], ["gorunum", "Seviye ve XP", "puan"],
   ["ses", "Mikrofon", "giriş aygıt"], ["ses", "Hoparlör", "kulaklık çıkış aygıt"], ["ses", "Mikrofon düzeyi", "ses yüksekliği"], ["ses", "Çıkış düzeyi", "ses yüksekliği"], ["ses", "Kendini dinle", "mikrofon testi deneme"],
@@ -235,6 +235,7 @@ function gizlilik(el) {
   const dot = s => h("i.status-dot", { class: s });
   drawBlocked(); drawCustom();
   add(el, card("Sana kim yazabilir?", "Arkadaşların her zaman yazabilir.", choices([["everyone", "Herkes", "Seni bulan herkes özel mesaj başlatabilir."], ["friends", "Yalnızca arkadaşlar", "Arkadaşın olmayanlar yeni sohbet açamaz."]], S.me.dm_policy, v => patch({ dm_policy: v }), "Sana kim yazabilir?")),
+    card("Okundu bilgisi", null, prefToggle("receipts", "Görüldü bilgisini paylaş", "Kapatırsan özel mesajlarını okuduğun karşı tarafa görünmez.")),
     card("Çevrimiçi durumu", null, choices([["online", statusName("online"), "Buradayım, yazabilirsiniz.", dot("online")], ["idle", statusName("idle"), "Bilgisayar başında değilim.", dot("idle")], ["dnd", statusName("dnd"), "Bildirim ve ses gelmez.", dot("dnd")], ["invisible", statusName("invisible"), "Çevrimdışı görünür, her şeyi kullanırsın.", dot("invisible")]], S.me.status, v => patch({ status: v }), "Çevrimiçi durumu", "two"), custom),
     card("Engellenenler", "Engellediğin kişiler sana yazamaz, seni arayamaz ve gönderilerini göremez.", blocked));
   const offs = [on("relation", drawBlocked), on("me_update", drawCustom)];

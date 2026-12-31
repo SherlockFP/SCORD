@@ -1,7 +1,7 @@
 // Tek mesajın çizimi, yerinde güncellenmesi, araç çubuğu ve menüsü. Liste ve kaydırma chat.js'tedir.
 import * as api from "../api.js";
 import { PERM, S, can, canSend, channel, channelName, display, dmPeer, emit, on, pref, relation, user } from "../store.js";
-import { avatar, button, busy, confirmBox, copy, dayOf, duration, empty, fileSize, fill, fullTime, h, icon, iconButton, menu, modal, oops, popover, serverIcon, spinner, timeOf, toast } from "../ui.js";
+import { avatar, button, busy, confirmBox, copy, dayOf, duration, empty, fileSize, fill, fullTime, h, icon, iconButton, menu, modal, oops, popover, serverIcon, spinner, timeOf, toast, setIcon } from "../ui.js";
 import { emojiNode, format, plain, urls, youtubeId } from "../format.js";
 import { fold, pickEmoji, quickEmojis, useEmoji } from "../emoji.js";
 import { confetti, scene, sticker } from "../art.js";
@@ -178,7 +178,7 @@ function audioPlayer(url, { duration: total = 0, wave = [], name } = {}) {
     if (pref("speakerId")) audio.setSinkId?.(pref("speakerId")).catch(() => {}); // çıkarılmış aygıtta varsayılana düşer
     audio.play().catch(() => toast("Ses oynatılamadı. Dosya bu tarayıcıda desteklenmiyor olabilir.", { kind: "error" }));
   }, { class: "play" });
-  const state = on => { toggleBtn.setAttribute("aria-label", on ? "Duraklat" : "Oynat"); toggleBtn.dataset.tip = on ? "Duraklat" : "Oynat"; toggleBtn.querySelector("use").setAttribute("href", `/static/icons.svg#${on ? "pause" : "play"}`); };
+  const state = on => { toggleBtn.setAttribute("aria-label", on ? "Duraklat" : "Oynat"); toggleBtn.dataset.tip = on ? "Duraklat" : "Oynat"; setIcon(toggleBtn, on ? "pause" : "play"); };
   const rate = () => +localStorage.getItem("scord_rate") || 1, rateBtn = h("button.rate", { type: "button", "aria-label": "Oynatma hızı", onclick: () => { const r = { 1: 1.5, 1.5: 2, 2: 1 }[rate()] || 1; localStorage.setItem("scord_rate", r); audio.playbackRate = r; rateBtn.textContent = `${r}x`.replace(".", ","); } }, `${rate()}x`.replace(".", ","));
   const seek = s => { audio.currentTime = Math.max(0, Math.min(len(), s)); paint(); };
   Object.assign(audio, { onplay: () => { state(true); loop(); }, onpause: () => { state(false); paint(); }, onended: () => { audio.currentTime = 0; state(false); paint(); }, onloadedmetadata: paint });

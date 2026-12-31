@@ -202,6 +202,9 @@ class Voice(BaseModel):
     wave: list[Annotated[int, Field(ge=0, le=100)]] = Field(max_length=64)
 
 
+_sent: dict[tuple, int] = {}  # (gönderen, kanal, nonce) → mesaj; "Tekrar dene" aynı mesajı iki kez yazmasın
+
+
 class NewMessage(BaseModel):
     content: str = ""
     reply_to: int | None = None
@@ -229,12 +232,20 @@ async def send(channel_id: int, body: NewMessage, me: Me):
         fail(422, "Sesli mesajda tek bir ses kaydı olmalı.")
     if len(str(body.nonce)) > 64:
         fail(422, "Gönderilen bilgi eksik ya da hatalı.")
+    key = (me["id"], channel_id, body.nonce)
+    if body.nonce and (saved := db.one("SELECT * FROM messages WHERE id=?", _sent.get(key))):
+        return views.message(saved)  # yanıtı yolda kaybolan isteğin tekrarı
     ch, p = gate(channel_id, me["id"])
     if body.attachments and not p & ATTACH:
         fail(403, "Bu kanalda dosya gönderme yetkin yok.")
     files = _attachments(body.attachments, me["id"], ("audio/",) if body.voice else ("",))
-    return create(ch, me["id"], content, "voice" if body.voice else "text", body.voice and body.voice.model_dump(),
-                  files, body.reply_to, body.thread_id, body.nonce)
+    msg = create(ch, me["id"], content, "voice" if body.voice else "text", body.voice and body.voice.model_dump(),
+                 files, body.reply_to, body.thread_id, body.nonce)
+    if body.nonce:
+        _sent[key] = msg["id"]
+        if len(_sent) > 5000:
+            del _sent[next(iter(_sent))]
+    return msg
 
 
 class Edit(BaseModel):

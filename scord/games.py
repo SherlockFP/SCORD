@@ -46,9 +46,9 @@ def _start(ch, me, game: str, players: list) -> dict:
     return msg
 
 
-def _notify(uid, actor: int, channel_id: int, message_id: int, game: str):
+def _notify(uid, actor: int, channel_id: int, message_id: int, game: str, joined=False):
     if uid and uid != actor:
-        social.notify(uid, "game", actor, {"channel_id": channel_id, "message_id": message_id, "game": game})
+        social.notify(uid, "game", actor, {"channel_id": channel_id, "message_id": message_id, "game": game, "joined": joined})
 
 
 def _load(message_id: int, uid: int):
@@ -90,7 +90,7 @@ async def join(message_id: int, me: Me):
     meta["state"] = "playing"
     meta["turn"] = meta["players"][0] if meta["game"] in GRID else None
     msg = _save(ch, m, meta)
-    _notify(meta["players"][0], me["id"], ch["id"], m["id"], meta["game"])
+    _notify(meta["players"][0], me["id"], ch["id"], m["id"], meta["game"], joined=True)
     return msg
 
 

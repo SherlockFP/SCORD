@@ -18,7 +18,7 @@ const KINDS = {
   post_like: ["heart", () => "gönderini beğendi", d => d.text], post_comment: ["message-circle", () => "gönderine yorum yaptı", d => d.text],
   story_reaction: ["sparkles", () => "hikâyene tepki verdi"], wave: ["hand", () => "sana el salladı"],
   event: ["calendar", d => `${d.title} ${d.starts_at > Date.now() ? `${dayOf(d.starts_at).toLocaleLowerCase("tr")} ${timeOf(d.starts_at)} saatinde başlıyor` : "başladı"}`, d => server(d)],
-  level: ["trophy", d => `${server(d)} sunucusunda ${d.level}. seviyeye ulaştın`], game: ["gamepad-2", () => "seni oyuna davet etti"],
+  level: ["trophy", d => `${server(d)} sunucusunda ${d.level}. seviyeye ulaştın`], game: ["gamepad-2", d => d.joined ? "oyununa katıldı" : "seni oyuna davet etti"],
 };
 export function describe(n) {
   const [ic, text, quote] = KINDS[n.kind] || ["bell", () => "yeni bir bildirim"];

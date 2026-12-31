@@ -112,3 +112,4 @@
 }
 @media (max-width: 520px) { .inbox-row { flex-wrap: wrap; } .inbox-row > :not(.inbox-main) { margin: -4px 0 12px 68px; } .post-act { padding: 0 10px; } .fr-actions .btn > .icon { display: none; } }
 @media (hover: none) { .comment > .icon-btn { opacity: 1; } }
+.add-page { display: grid; place-items: center; } .add-card { display: grid; justify-items: center; gap: 8px; text-align: center; padding: 36px 32px; width: min(100%, 420px); background: var(--bg-raise); border: 1px solid var(--line); border-radius: 22px; animation: rise calc(.5s * var(--speed)) var(--spring); } .add-card > .btn, .add-card .row { margin-top: 14px; }

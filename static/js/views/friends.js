@@ -116,14 +116,35 @@ function personRow(u, note) {
   return row;
 }
 
+// ── Arkadaş bağlantısı ── /u/kullanici.adi
+export async function shareMe() {
+  const url = `${location.origin}/u/${S.me.username}`;
+  if (navigator.share && matchMedia("(pointer: coarse)").matches) return navigator.share({ title: "SCORD", text: "Beni SCORD'da ekle", url }).catch(() => {});
+  copy(url, "Arkadaş bağlantın kopyalandı").catch(oops);
+}
+registerView("add-friend", (el, { username }) => {
+  const box = h("div.add-card", null, spinner());
+  add(el, topbar("user-plus", "Arkadaş ekle"), h("div.page.add-page", null, box));
+  let u;
+  const draw = () => fill(box, avatar(user(u.id), 104, { status: true }), h("h2", null, u.name), h("p.muted", null, "@", u.username),
+    u.id === S.me.id ? [h("p", null, "Bu senin bağlantın. Arkadaşına gönder, açınca seni ekleyebilsin."), button("Bağlantını paylaş", shareMe, { kind: "primary", icon: "link" })]
+      : h("div.row", null, friendButton(u.id), button("Mesaj yaz", busy(() => startDM(u.id)), { icon: "message-circle" })));
+  api.get("/users/find", { q: username }).then(list => {
+    u = username.toLowerCase() === S.me.username ? S.me : list.find(x => x.username === username.toLowerCase());
+    if (!u) return fill(box, empty(scene("arama-yok", 180), "Kullanıcı bulunamadı", `@${username} adında bir hesap yok. Bağlantıyı kontrol et.`));
+    putUser(u); draw();
+  }).catch(e => fill(box, empty(scene("hata", 160), "Yüklenemedi", e.message)));
+  return on("relation", d => { if (d.user.id === u?.id) draw(); });
+});
+
 // ── Görünüm ──
 let tab = null;
-registerView("friends", el => {
-  tab ||= friendIds("in").length ? "bekleyen" : "cevrimici";
+registerView("friends", (el, route) => {
+  tab = route.tab || tab || friendIds("in").length ? "bekleyen" : "cevrimici";
   const counts = { cevrimici: h("i.fr-count"), tumu: h("i.fr-count"), bekleyen: h("i.badge") };
   const tabs = segmented([["cevrimici", ["Çevrimiçi", counts.cevrimici]], ["tumu", ["Tümü", counts.tumu]], ["bekleyen", ["Bekleyen", counts.bekleyen]], ["engellenen", "Engellenen"], ["ekle", "Arkadaş ekle", "user-plus"]], tab, v => { tab = v; open(); }, "Arkadaş listesi");
   const pane = h("div.fr-pane"), aside = activePanel();
-  add(el, topbar("users", "Arkadaşlar", button("Yeni sohbet", () => newDmModal(), { kind: "small", icon: "message-circle" })),
+  add(el, topbar("users", "Arkadaşlar", iconButton("user-plus", "Arkadaş ekle", () => tabs.querySelector('[data-value="ekle"]').click()), button("Yeni sohbet", () => newDmModal(), { kind: "small", icon: "message-circle" })),
     h("div.fr-page", null, h("div.fr-main-col", null, h("div.fr-tabs", null, tabs), pane), aside.el));
   let draw = () => {}, clean = null;
 
@@ -192,9 +213,9 @@ registerView("friends", el => {
       } catch (e) { error.textContent = e.message; }
     });
     const go = button("İstek gönder", submit, { kind: "primary" });
-    fill(pane, h("section.fr-add", null, h("h2", null, "Arkadaşını ekle"), h("p.muted", null, "Kullanıcı adını yaz. Aynı sunucudaysanız profilinden de ekleyebilirsin."),
+    fill(pane, h("section.fr-add", null, h("h2", null, "Arkadaşını ekle"), h("p.muted", null, "Kullanıcı adını yaz ya da kendi bağlantını gönder; açan kişi seni tek dokunuşla ekler."),
       h("form", { onsubmit: e => { e.preventDefault(); go.click(); } }, h("div.fr-at", null, icon("at-sign", 17), input), go), error, found),
-      h("div.fr-self", null, avatar(S.me, 36), h("span.grow", null, h("small", null, "Senin kullanıcı adın"), h("b.ellipsis", null, "@", S.me.username)), button("Kopyala", () => copy(S.me.username).catch(oops), { kind: "small", icon: "copy" })), more);
+      h("div.fr-self", null, avatar(S.me, 36), h("span.grow", null, h("small", null, "Senin kullanıcı adın"), h("b.ellipsis", null, "@", S.me.username)), button("Bağlantını paylaş", shareMe, { kind: "small", icon: "link" })), more);
     input.focus({ preventScroll: true });
     suggestions(more).catch(e => fill(more, h("p.muted", null, e.message)));
     draw = () => {};

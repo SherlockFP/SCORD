@@ -25,12 +25,22 @@ export function add(el, ...children) {
 export const fill = (el, ...children) => { el.replaceChildren(); return add(el, children); };
 export const $ = (sel, root = document) => root.querySelector(sel);
 
+// Simgeler sayfaya bir kez gömülür: her <use> ayrı istek yapmaz, sunucu kapalıyken de görünür.
+const xlink = name => `#i-${name}`;
+fetch("/static/icons.svg").then(r => r.text()).then(t => {
+  const sheet = document.importNode(new DOMParser().parseFromString(t, "image/svg+xml").documentElement, true);
+  for (const s of sheet.children) s.id = `i-${s.id}`;
+  sheet.style.display = "none";
+  document.body.prepend(sheet);
+}).catch(console.error);
+export const setIcon = (el, name) => el.querySelector("use").setAttribute("href", xlink(name));
+
 /** static/icons.svg içindeki simge (Lucide adları). */
 export function icon(name, size = 20) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("class", "icon"); svg.setAttribute("width", size); svg.setAttribute("height", size); svg.setAttribute("aria-hidden", "true");
   const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-  use.setAttribute("href", `/static/icons.svg#${name}`);
+  use.setAttribute("href", xlink(name));
   svg.append(use);
   return svg;
 }

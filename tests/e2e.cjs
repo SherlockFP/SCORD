@@ -1,0 +1,120 @@
+// Uçtan uca deneme: node tests/e2e.cjs [ekran-görüntüsü-klasörü]   (playwright gerekir)
+const { chromium, devices } = require("playwright");
+const { spawn } = require("node:child_process");
+const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), assert = require("node:assert");
+
+const PORT = process.env.PORT || 8123, URL = `http://127.0.0.1:${PORT}`, shots = process.argv[2];
+const data = fs.mkdtempSync(path.join(os.tmpdir(), "scord-e2e-"));
+const server = spawn(process.env.PYTHON || "python", ["-m", "uvicorn", "server:app", "--port", PORT, "--log-level", "warning"],
+  { cwd: path.join(__dirname, ".."), stdio: "inherit", env: { ...process.env, SCORD_DATABASE_FILE: path.join(data, "rooms.json") } });
+const errors = [], pages = {};
+const step = async (name, fn) => { await fn(); console.log("✓", name); };
+
+(async () => {
+  for (let i = 0; i < 50; i++) { try { if ((await fetch(`${URL}/healthz`)).ok) break; } catch { await new Promise(r => setTimeout(r, 200)); } }
+  const browser = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"] });
+  const person = async (name, opts = {}) => {
+    const ctx = await browser.newContext({ viewport: { width: 1366, height: 820 }, permissions: ["microphone", "camera", "clipboard-read", "clipboard-write"], ...opts });
+    const p = await ctx.newPage(); pages[name] = p; p.setDefaultTimeout(8000);
+    p.on("pageerror", e => errors.push(`${name}: ${e.message}`));
+    p.on("console", m => m.type() === "error" && !/401/.test(m.text()) && errors.push(`${name}: ${m.text()}`));
+    p.shot = async n => shots && (await p.waitForTimeout(700), await p.screenshot({ path: path.join(shots, `${n}.png`) }));
+    p.api = (m, u, b) => p.evaluate(async ([m, u, b]) => { const r = await fetch("/api" + u, { method: m, headers: b ? { "Content-Type": "application/json" } : {}, body: b && JSON.stringify(b) }); return r.json(); }, [m, u, b]);
+    return p;
+  };
+  const register = async (p, username, name, at = "/") => {
+    await p.goto(URL + at);
+    await p.waitForSelector("form");
+    if (!(await p.locator("[name=name]").count())) await p.click(".auth-switch button");
+    await p.fill("[name=username]", username); await p.fill("[name=name]", name); await p.fill("[name=password]", "parola1234");
+    await p.click("button[type=submit]"); await p.waitForSelector(".rail");
+  };
+  const say = async (p, text) => { await p.fill(".composer textarea", text); await p.press(".composer textarea", "Enter"); };
+
+  let ayse = await person("ayse"), berk = await person("berk");
+  let dm, sid;
+  await step("kayıt", async () => { await register(ayse, "ayse", "Ayşe Yılmaz"); });
+  await step("arkadaş bağlantısıyla kayıt olup istek gönderme", async () => {
+    await register(berk, "berk", "Berk Aksoy", "/u/ayse");
+    await berk.waitForSelector(".add-card h2"); await berk.shot("arkadas-baglantisi");
+    await berk.locator(".add-card button", { hasText: /ekle/i }).click();
+    await ayse.goto(`${URL}/#/arkadaslar`);
+    await ayse.locator(".fr-tabs button", { hasText: "Bekleyen" }).click();
+    await ayse.locator("button", { hasText: "Kabul et" }).first().click();
+    await ayse.locator(".fr-tabs button", { hasText: "Tümü" }).click();
+    await ayse.locator(".fr-row", { hasText: "Berk" }).waitFor(); await ayse.shot("arkadaslar");
+  });
+  await step("çevrimdışı arkadaşa mesaj", async () => {
+    await berk.goto("about:blank");
+    await ayse.getByRole("button", { name: "Mesaj", exact: true }).first().click();
+    await ayse.waitForSelector(".composer textarea");
+    await say(ayse, "Selam Berk! Bu akşam **oyun** var mı?"); await say(ayse, "Dokuzda başlıyoruz 🎮");
+    await ayse.locator(".msg", { hasText: "Dokuzda" }).waitFor();
+    assert.equal(await ayse.locator(".seen-by:visible").count(), 0);
+    dm = +(await ayse.evaluate(() => location.hash)).split("/")[2];
+  });
+  await step("açınca mesaj gelir, karşı taraf görüldü bilgisini alır", async () => {
+    await berk.goto(URL); await berk.locator(".side-link.dm.unread", { hasText: "Ayşe" }).click();
+    await berk.bringToFront(); await berk.locator(".msg", { hasText: "Dokuzda" }).waitFor();
+    await ayse.locator(".seen-by:visible").waitFor({ timeout: 8000 });
+    await say(berk, "Varım!"); await ayse.locator(".msg", { hasText: "Varım!" }).waitFor();
+    assert.equal(await ayse.locator(".msg", { hasText: "Dokuzda" }).count(), 1, "mesaj bir kez görünmeli");
+    await say(ayse, "Harika, görüşürüz"); await berk.bringToFront(); await ayse.locator(".seen-by:visible").waitFor(); await ayse.shot("ozel-mesaj");
+  });
+  await step("sunucu, davet ve kanal mesajı", async () => {
+    const s = await ayse.api("POST", "/servers", { name: "Gece Ekibi", template: "oyun" }); sid = s.id;
+    await berk.goto(`${URL}/i/${s.invite}`); await berk.locator("main button", { hasText: "Daveti kabul et" }).click();
+    await berk.waitForSelector(".composer textarea");
+    const ch = s.channels.find(c => c.kind === "text" && !c.send_roles.length).id;
+    for (const p of [ayse, berk]) { await p.goto(`${URL}/#/k/${ch}`); await p.waitForSelector(".composer textarea"); }
+    await say(ayse, "Herkese merhaba, burası yeni evimiz."); await say(berk, "Efsane olmuş 🔥");
+    await ayse.locator(".msg", { hasText: "Efsane" }).waitFor();
+    await ayse.api("POST", `/channels/${ch}/polls`, { question: "Bu akşam ne oynuyoruz?", options: ["Valorant", "CS2", "Among Us"], multi: false });
+    const g = await ayse.api("POST", `/channels/${ch}/games`, { game: "xox" });
+    await berk.api("POST", `/messages/${g.id}/join`);
+    for (const [p, move] of [[ayse, 0], [berk, 4], [ayse, 1], [berk, 5], [ayse, 2]]) await p.api("POST", `/messages/${g.id}/move`, { move });
+    await ayse.waitForTimeout(800); await ayse.shot("sunucu");
+  });
+  await step("ses iki yönde akar", async () => {
+    for (const p of [ayse, berk]) await p.locator(".side-link", { has: p.locator('use[href="#i-volume-2"]') }).first().click();
+    const stats = p => p.evaluate(async () => (await import("/static/js/views/voice.js")).V.stats);
+    for (const p of [ayse, berk]) {
+      let st;
+      for (let i = 0; i < 24; i++) { st = await stats(p); if (Object.values(st.peers || {}).some(x => x.bitrate > 5)) break; await p.waitForTimeout(500); }
+      assert.ok(Object.values(st.peers || {}).some(x => x.bitrate > 5), `ses gelmiyor: ${JSON.stringify(st)}`);
+      console.log("  ", JSON.stringify(st));
+    }
+    await ayse.shot("ses");
+    for (const p of [ayse, berk]) await p.evaluate(async () => (await import("/static/js/views/voice.js")).leaveVoice());
+  });
+  await step("yetkisiz kişi hiçbir şey göremez", async () => {
+    const can = await person("can"); await register(can, "can.demir", "Can Demir");
+    const r = await can.evaluate(async ([dm, sid]) => Promise.all([`/api/channels/${dm}/messages`, `/api/servers/${sid}/members`].map(u => fetch(u).then(r => r.status))), [dm, sid]);
+    assert.deepEqual(r, [404, 404]);
+    errors.splice(0, errors.length, ...errors.filter(e => !/^can:.*404/.test(e))); await can.context().close();
+  });
+  await step("bütün sayfalar açılır", async () => {
+    await berk.api("POST", "/posts", { content: "İlk gönderim! Bu akşam yayındayız.", media: [], visibility: "friends" });
+    await berk.api("POST", "/stories", { text: "Akşama hazırız", bg: "" });
+    for (const [n, hash] of [["ana-sayfa", ""], ["akis", "akis"], ["kesfet", "kesfet"], ["bildirimler", "bildirimler"], ["etkinlikler", `s/${sid}/etkinlikler`], ["siralama", `s/${sid}/siralama`]]) {
+      await ayse.goto(`${URL}/#/${hash}`); await ayse.waitForSelector(".view > *"); await ayse.shot(n);
+    }
+    for (const s of ["hesap", "profil", "gizlilik", "gorunum", "ses", "bildirim", "kisayol", "hakkinda"]) {
+      await ayse.evaluate(async s => (await import("/static/js/views/settings.js")).openSettings(s), s); await ayse.waitForSelector("dialog[open]"); await ayse.shot(`ayar-${s}`);
+      await ayse.keyboard.press("Escape"); await ayse.waitForSelector("dialog", { state: "detached" });
+    }
+    await ayse.evaluate(async id => (await import("/static/js/views/server-settings.js")).openServerSettings(id), sid); await ayse.waitForSelector("dialog[open]"); await ayse.shot("sunucu-ayarlari");
+  });
+  await step("telefonda yatay kaydırma yok", async () => {
+    const m = await person("mobil", { ...devices["iPhone 13"], defaultBrowserType: undefined, permissions: [] });
+    await m.goto(URL); await m.waitForSelector("form"); await m.fill("[name=username]", "ayse"); await m.fill("[name=password]", "parola1234"); await m.click("button[type=submit]"); await m.waitForSelector(".main .view");
+    for (const [n, hash] of [["mobil-ana", ""], ["mobil-arkadas", "arkadaslar"], ["mobil-dm", `k/${dm}`], ["mobil-akis", "akis"]]) {
+      await m.goto(`${URL}/#/${hash}`); await m.waitForTimeout(500);
+      assert.ok(await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth), n); await m.shot(n);
+    }
+    await m.locator(".nav-toggle:visible").first().click(); await m.shot("mobil-menu");
+  });
+  assert.deepEqual(errors, []);
+  console.log("Tamam, konsol hatası yok.");
+  await browser.close();
+})().catch(async e => { if (shots) for (const [n, p] of Object.entries(pages)) await p.screenshot({ path: path.join(shots, `hata-${n}.png`) }).catch(() => {}); console.error("✗", e.message, "\n", errors.join("\n")); process.exitCode = 1; }).finally(() => { server.kill(); setTimeout(() => { fs.rmSync(data, { recursive: true, force: true }); process.exit(); }, 500); });

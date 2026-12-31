@@ -16,7 +16,7 @@ registerView("home", el => {
     iconButton("menu", "Menü", openNav, { class: "nav-toggle", style: { justifySelf: "start" } }),
     h("header.home-hero", null, h("img", { src: "/static/logo.svg", width: 80, height: 80, alt: "" }), h("h1", null, "İyi sohbetler burada başlar."),
       h("p", null, "Arkadaşlarını bir araya getir. Kendine bir sunucu kur ya da bir davetle sohbete katıl."),
-      h("div.home-actions", null, button("Sunucu oluştur", () => createServerFlow(), { kind: "primary", icon: "plus" }), button("Arkadaş ekle", () => go("arkadaslar"), { icon: "user-plus" }))),
+      h("div.home-actions", null, button("Sunucu oluştur", () => createServerFlow(), { kind: "primary", icon: "plus" }), button("Arkadaş ekle", () => go("arkadaslar/ekle"), { icon: "user-plus" }))),
     h("form.home-code", { onsubmit: e => { e.preventDefault(); const c = code.value.trim().split("/").pop(); if (c) go(`davet/${c}`); } }, code, h("button.btn", { type: "submit" }, "Katıl")),
     mine,
     h("div.home-cards", null,

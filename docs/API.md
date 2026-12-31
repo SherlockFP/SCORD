@@ -23,12 +23,14 @@ Kimlik doğrulama: `scord_session` HttpOnly çerezi. Dosyalar yalnızca `/upload
 - **Post** `{id,author:User,content,media:[{url,type,name}],visibility: friends|public,likes:n,liked:bool,comments:n,edited_at,created_at}`; **Comment** `{id,post_id,author,content,created_at}`
 - **Story** `{id,author:User,media:null|{url,type},text,bg,created_at,expires_at,seen:bool,views?:[{user,reaction}]}` (`views` yalnızca sahibine)
 - **Event** `{id,server_id,creator:User,title,description,location,cover,starts_at,going:[id]}`
-- **Notification** `{id,kind,actor:User|null,data,seen,created_at}`; kind: `mention|reply {server_id,channel_id,message_id,text,where}`, `friend_request`, `friend_accept`, `post_like|post_comment {post_id,text}`, `story_reaction {story_id,reaction}`, `wave`, `event {server_id,event_id,title,starts_at}`, `level {server_id,level}`, `game {channel_id,message_id}`
+- **Notification** `{id,kind,actor:User|null,data,seen,created_at}`; kind: `mention|reply {server_id,channel_id,message_id,text,where}`, `friend_request`, `friend_accept`, `post_like|post_comment {post_id,text}`, `story_reaction {story_id,reaction}`, `wave`, `event {server_id,event_id,title,starts_at}`, `level {server_id,level}`, `game {channel_id,message_id,game,joined}`
 - **VoiceState** `{user:User,muted,deaf,video,screen,force_muted}`
 
 Yetki bitleri (1<<n): 0 ADMIN, 1 MANAGE_SERVER, 2 MANAGE_ROLES, 3 MANAGE_CHANNELS, 4 KICK, 5 BAN, 6 MANAGE_MESSAGES, 7 TIMEOUT, 8 SEND, 9 ATTACH, 10 CONNECT, 11 SPEAK, 12 STREAM, 13 MENTION_ALL, 14 MANAGE_EVENTS, 15 INVITE, 16 MOVE.
 
 ## HTTP
+
+Paylaşım bağlantıları: `/i/KOD` sunucu daveti, `/u/kullanici` arkadaş ekleme. Aynı `nonce` ile yinelenen gönderim ilk mesajı döndürür.
 
 ### auth.py `/api/auth`
 `POST /register {username,password,name}` → Me · `POST /login {username,password}` → Me · `GET /me` → Me · `POST /logout` · `POST /password {current,new}` · `GET /sessions` · `POST /logout-all`

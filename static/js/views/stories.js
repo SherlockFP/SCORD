@@ -1,7 +1,7 @@
 // 24 saatlik hikâyeler: tepsi, tam ekran izleyici ve oluşturucu.
 import * as api from "../api.js";
 import { S, on, user } from "../store.js";
-import { ago, avatar, button, confirmBox, empty, fill, h, icon, iconButton, modal, oops, pickFile, segmented, toast } from "../ui.js";
+import { ago, avatar, button, confirmBox, empty, fill, h, icon, iconButton, modal, oops, pickFile, segmented, toast, setIcon } from "../ui.js";
 import { emojiNode } from "../format.js";
 import { pickEmoji } from "../emoji.js";
 import { batch } from "../keyed.js";
@@ -69,7 +69,7 @@ function viewer(source, gi, si, onchange = () => {}) {
   const menuButton = iconButton("trash-2", "Hikâyeyi sil", remove);
   const current = () => groups[gi][si];
   const paintButtons = () => {
-    const paused = holds.has("user"), set = (b, ic, label) => { b.querySelector("use").setAttribute("href", `/static/icons.svg#${ic}`); b.setAttribute("aria-label", label); b.dataset.tip = label; };
+    const paused = holds.has("user"), set = (b, ic, label) => { setIcon(b, ic); b.setAttribute("aria-label", label); b.dataset.tip = label; };
     set(pauseButton, paused ? "play" : "pause", paused ? "Devam et" : "Duraklat");
     soundButton.hidden = !video; if (video) set(soundButton, video.muted ? "volume-x" : "volume-2", video.muted ? "Sesi aç" : "Sesi kapat");
   };

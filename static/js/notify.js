@@ -22,7 +22,7 @@ function show({ title, body, who, tag, run, action, sound = "message" }) {
       return;
     } catch { /* bazı mobil tarayıcılar yapıcıyı desteklemez; balona düşer */ }
   }
-  toast(body, { title, avatar: who, action: action || { whole: true, run }, ms: 6000 });
+  return toast(body, { title, avatar: who, action: action || { whole: true, run }, ms: 6000 });
 }
 
 const summary = m => m.content.includes(`${location.origin}/#/gonderi/`) ? "Seninle bir gönderi paylaştı" : m.content.startsWith("<sticker:") ? "Çıkartma gönderdi" : plain(m.content)
@@ -43,8 +43,13 @@ on("notification", n => {
   if (n.kind === "game" && ch && !ch.server_id) return; // oyun mesajı zaten haber verdi
   const t = describe(n);
   const action = n.kind === "friend_request" ? { label: "Kabul et", run: () => accept(n.actor.id).catch(oops) } : n.kind === "wave" ? { label: "Sen de salla", run: () => wave(n.actor.id).catch(oops) } : null;
-  show({ title: t.actor?.name || "SCORD", body: t.quote ? `${t.text}: ${t.quote}` : n.kind === "story_reaction" ? `${t.text} ${/^:/.test(d.reaction) ? "" : d.reaction}` : t.text, who: t.actor, tag: `n${n.id}`, run: () => openNotification(n), action, sound: mention ? "mention" : n.kind === "level" ? "success" : "message" });
+  const close = show({ title: t.actor?.name || "SCORD", body: t.quote ? `${t.text}: ${t.quote}` : n.kind === "story_reaction" ? `${t.text} ${/^:/.test(d.reaction) ? "" : d.reaction}` : t.text, who: t.actor, tag: `n${n.id}`, run: () => openNotification(n), action, sound: mention ? "mention" : n.kind === "level" ? "success" : "message" });
+  if (n.kind === "friend_request" && close) requests.set(n.actor.id, close);
 });
+
+// Yanıtlanan isteğin balonu ekranda kalmaz
+const requests = new Map();
+on("relation", d => { if (d.kind !== "in") { requests.get(d.user.id)?.(); requests.delete(d.user.id); } });
 
 // Çalan telefonun arayüzü ve sesi views/voice.js'tedir; burada yalnızca arka plandaki pencere için haber verilir.
 on("call", ({ channel_id, from }) => {

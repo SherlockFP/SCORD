@@ -108,3 +108,4 @@
 @media (max-width: 860px) {
   .msg { padding-inline: 14px; column-gap: 11px; } .day, .new-line { margin-inline: 14px; } .composer { padding: 0 8px; padding-bottom: env(safe-area-inset-bottom); } .chat .wide-only { display: none; } .topbar button.topic { display: none; } .chat .topbar { gap: 4px; padding-right: 6px; } .chat .topbar h1 { margin-left: 4px; } .msg-tools { right: 8px; } .msg-tools .icon-btn { width: 36px; height: 36px; } .msg-tools .quick:nth-child(n+3) { display: none; } .composer-input { font-size: 16px; } .chat-intro { padding-inline: 14px; } .lb-stage { padding: 0 0 20px; } .copy-code { opacity: 1; } .reaction { height: 32px; } .pin-card footer, .result-where { padding-left: 12px; }
 }
+.seen-by { display: flex; align-items: center; justify-content: flex-end; gap: 5px; padding: 2px 20px 0; font-size: 12px; color: var(--text-3); animation: fade calc(.3s * var(--speed)); } .seen-by .icon { color: var(--accent-text); }

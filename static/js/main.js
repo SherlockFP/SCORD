@@ -2,7 +2,7 @@
 import * as api from "./api.js";
 import { S, emit, on, pref, putUser } from "./store.js";
 import { connect, disconnect } from "./socket.js";
-import { $, button, field, fill, h, iconButton, oops, toast } from "./ui.js";
+import { $, button, field, fill, h, iconButton, oops, setIcon, toast } from "./ui.js";
 import { parse } from "./router.js";
 import { mountShell } from "./shell.js";
 import "./notify.js";
@@ -47,7 +47,7 @@ function authScreen(mode = "login") {
   const error = h("p.auth-error", { role: "alert" });
   const reveal = iconButton("eye", "Parolayı göster", () => {
     const shown = password.type === "text"; password.type = shown ? "password" : "text";
-    reveal.setAttribute("aria-label", shown ? "Parolayı göster" : "Parolayı gizle"); reveal.querySelector("use").setAttribute("href", `/static/icons.svg#${shown ? "eye" : "eye-off"}`);
+    reveal.setAttribute("aria-label", shown ? "Parolayı göster" : "Parolayı gizle"); setIcon(reveal, shown ? "eye" : "eye-off");
   });
   const submit = button(register ? "Hesap oluştur" : "Giriş yap", null, { kind: "primary wide" });
   submit.type = "submit";
@@ -91,4 +91,4 @@ export async function logout() {
 }
 
 applyPrefs();
-fetch("/api/auth/me").then(r => r.ok ? start() : authScreen(location.hash.startsWith("#/davet/") ? "register" : "login")).catch(() => { authScreen(); toast("Sunucuya ulaşılamadı.", { kind: "error" }); });
+fetch("/api/auth/me").then(r => r.ok ? start() : authScreen(/^#\/(davet|ekle)\//.test(location.hash) ? "register" : "login")).catch(() => { authScreen(); toast("Sunucuya ulaşılamadı.", { kind: "error" }); });
