@@ -1,5 +1,5 @@
 // Ses sahnesi: kutucuklar, ekran odağı, denetim çubuğu, tepkiler.
-import { PERM, S, can, channel, channelName, on, pref, setPref, user, display } from "../store.js";
+import { PERM, S, can, channel, channelName, emit, on, pref, setPref, user, display } from "../store.js";
 import { send } from "../socket.js";
 import { avatar, button, duration, empty, fill, h, icon, iconButton, menu, oops, popover, range } from "../ui.js";
 import { emojiNode } from "../format.js";
@@ -9,6 +9,7 @@ import { userMenu } from "../views/profile.js";
 import { SOUNDBOARD } from "../sfx.js";
 import { V, setPtt, startCamera, volumeOf } from "./engine.js";
 import { mic } from "./mic.js";
+import { board as drawing, boardView, toggleBoard } from "./board.js";
 import { watchPlayer, watchQueue, watching } from "./watch.js";
 import { joinVoice, leaveVoice, ringing, setUserVolume, toggleCamera, toggleDeaf, toggleMute, toggleScreen } from "../views/voice.js";
 
@@ -68,16 +69,16 @@ function control(cls, onclick, more) {
 /** Ses kanalının (ya da özel aramanın) sahnesi → {el, destroy} */
 export function voiceStage(ch) {
   const tiles = new Map(), offs = [];
-  let focus = null, auto = null, player = null, frame = 0, view = "", clock;
+  let focus = null, auto = null, player = null, canvas = null, frame = 0, view = "", clock;
   const board = h("div.vs-tiles"), floats = h("div.vs-floats", { "aria-hidden": "true" }), notice = h("div.vs-notice", { role: "status" }), info = h("div.vs-info");
   const c = {
     mic: control("vc-mic", () => toggleMute(), ["Mikrofon ve ses ayarları", micMenu]), deaf: control("vs-wide", () => toggleDeaf()),
     cam: control("", () => toggleCamera(), ["Kamera seç", camMenu]), screen: control("", () => toggleScreen(), ["Yayın akıcılığı", fpsMenu]),
     talk: control("vc-talk", null), react: control("", e => reactions(e.currentTarget)), board: control("vs-wide", e => soundboard(e.currentTarget)),
-    watch: control("vs-wide", e => watchQueue(e.currentTarget)), size: control("vs-wide", () => resize()), full: control("vs-wide", () => fullscreen()),
+    watch: control("vs-wide", e => watchQueue(e.currentTarget)), draw: control("vs-wide", () => toggleBoard()), size: control("vs-wide", () => resize()), full: control("vs-wide", () => fullscreen()),
     more: control("vs-narrow", e => { const at = e.currentTarget; menu(at, [
       { label: V.deaf ? "Sesi aç" : "Sağırlaştır", icon: V.deaf ? "headphones" : "headphone-off", run: toggleDeaf }, { label: "Ses efektleri", icon: "music", run: () => soundboard(at) },
-      { label: "Birlikte izle", icon: "tv", run: () => watchQueue(at) }, { label: el.classList.contains("expanded") ? "Sohbeti göster" : "Sahneyi büyüt", icon: "message-square-text", run: resize },
+      { label: "Birlikte izle", icon: "tv", run: () => watchQueue(at) }, { label: drawing.open ? "Tahtayı kapat" : "Çizim tahtası", icon: "brush", run: toggleBoard }, { label: el.classList.contains("expanded") ? "Sohbeti göster" : "Sahneyi büyüt", icon: "message-square-text", run: resize },
       document.fullscreenEnabled && { label: "Tam ekran", icon: "maximize", run: fullscreen }], { side: "top" }); }),
     leave: control("vc-leave", () => leaveVoice()),
   };
@@ -88,10 +89,10 @@ export function voiceStage(ch) {
     for (const up of ["pointerup", "pointercancel"]) addEventListener(up, () => setPtt(false), { once: true }); // pencerede: basılıyken sahne kapanırsa mikrofon açık kalmasın
   };
   c.talk.b.oncontextmenu = e => e.preventDefault();
-  const bar = h("div.vs-bar", { role: "toolbar", "aria-label": "Ses denetimleri" }, c.mic.el, c.talk.el, c.deaf.el, c.cam.el, c.screen.el, h("i.vs-sep"), c.react.el, c.board.el, c.watch.el, c.more.el, h("i.vs-sep"), c.size.el, c.full.el, c.leave.el);
+  const bar = h("div.vs-bar", { role: "toolbar", "aria-label": "Ses denetimleri" }, c.mic.el, c.talk.el, c.deaf.el, c.cam.el, c.screen.el, h("i.vs-sep"), c.react.el, c.board.el, c.watch.el, c.draw.el, c.more.el, h("i.vs-sep"), c.size.el, c.full.el, c.leave.el);
   const live = [board, floats, info, notice, bar], el = h("section.voice-stage", { "aria-label": "Ses sahnesi" });
 
-  const resize = () => { el.classList.toggle("expanded"); drawBar(); };
+  const resize = () => { el.classList.toggle("expanded"); drawBar(); emit("voice:stage"); };
   const fullscreen = () => document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen?.().catch(() => {});
   const inside = () => V.channelId === ch.id;
 
@@ -103,7 +104,7 @@ export function voiceStage(ch) {
     c.cam.el.hidden = !allowed || !navigator.mediaDevices; c.screen.el.hidden = !allowed || !canScreen(); c.talk.el.hidden = pref("voiceMode") !== "ptt";
     c.cam.set(V.video ? "video" : "video-off", V.video ? "Kamerayı kapat" : "Kamerayı aç", V.video ? "on" : "");
     c.screen.set(V.screen ? "monitor-off" : "monitor-up", V.screen ? "Yayını durdur" : "Ekranını paylaş", V.screen ? "on" : "");
-    c.react.set("smile-plus", "Tepki gönder"); c.board.set("music", "Ses efektleri"); c.watch.set("tv", "Birlikte izle", watching(ch.id) ? "on" : ""); c.more.set("ellipsis", "Diğer");
+    c.react.set("smile-plus", "Tepki gönder"); c.board.set("music", "Ses efektleri"); c.watch.set("tv", "Birlikte izle", watching(ch.id) ? "on" : ""); c.draw.set("brush", drawing.open ? "Tahtayı kapat" : "Çizim tahtası", drawing.open || drawing.others ? "on" : ""); c.more.set("ellipsis", "Diğer");
     c.size.set(el.classList.contains("expanded") ? "message-square-text" : "panel-top", el.classList.contains("expanded") ? "Sohbeti göster" : "Sahneyi büyüt");
     c.full.set(document.fullscreenElement ? "minimize" : "maximize", document.fullscreenElement ? "Tam ekrandan çık" : "Tam ekran"); c.leave.set("phone-off", "Ayrıl"); drawInfo();
     const text = V.blocked ? "Tarayıcı sesi beklemeye aldı." : noMic;
@@ -119,6 +120,7 @@ export function voiceStage(ch) {
   function wanted() {
     const list = [];
     if (watching(ch.id)) list.push({ key: "watch", kind: "watch" });
+    if (drawing.open) list.push({ key: "board", kind: "board" });
     for (const s of states()) {
       const id = s.user.id, m = id === S.me.id ? V.local : V.media.get(id) || {};
       if (s.screen && m.screen || id === S.me.id && m.screen) list.push({ key: `${id}:screen`, kind: "screen", id, s, stream: m.screen });
@@ -129,6 +131,7 @@ export function voiceStage(ch) {
   }
   function makeTile(t) {
     if (t.kind === "watch") { player = watchPlayer(); return h("div.tile.t-watch", null, player.el); }
+    if (t.kind === "board") { canvas = boardView(ch); const node = h("div.tile.t-board", { onclick: () => { if (!node.classList.contains("focused")) { focus = "board"; layout(); } } }, canvas.el); return node; }
     const label = h("span.tile-name"), tools = h("div.tile-tools"), video = t.kind !== "ring" && h("video", { muted: true, autoplay: true, playsInline: true, hidden: true });
     const me = t.id === S.me.id, screen = t.kind === "screen";
     if (screen && !me) tools.append(iconButton("volume-2", "Yayın sesi", e => volumePop(e.currentTarget, t.id, "saud"), { class: "small" }));
@@ -142,7 +145,7 @@ export function voiceStage(ch) {
     return node;
   }
   function paintTile(t, node) {
-    if (t.kind === "watch") return;
+    if (t.kind === "watch" || t.kind === "board") return;
     const u = display(user(t.id), ch.server_id), me = t.id === S.me.id, name = node.querySelector(".tile-name"), video = node.querySelector("video"), s = t.s;
     const marks = t.kind === "user" ? [s.force_muted ? "shield" : s.muted ? "mic-off" : null, s.deaf && "headphone-off"].filter(Boolean) : t.kind === "screen" ? ["monitor-up"] : [];
     const text = t.kind === "screen" ? (me ? "Senin yayının" : `${u.name} yayında`) : t.kind === "ring" ? `${u.name} aranıyor…` : u.name, sig = text + marks;
@@ -169,7 +172,7 @@ export function voiceStage(ch) {
   }
   function drawTiles() {
     const list = wanted(), keys = new Set(list.map(t => t.key));
-    for (const [key, node] of tiles) if (!keys.has(key)) { if (key === "watch") { player.destroy(); player = null; } if (node.querySelector("video")) node.querySelector("video").srcObject = null; node.remove(); tiles.delete(key); if (focus === key) focus = null; }
+    for (const [key, node] of tiles) if (!keys.has(key)) { if (key === "watch") { player.destroy(); player = null; } if (key === "board") { canvas.destroy(); canvas = null; } if (node.querySelector("video")) node.querySelector("video").srcObject = null; node.remove(); tiles.delete(key); if (focus === key) focus = null; }
     for (const t of list) {
       let node = tiles.get(t.key);
       if (!node) { node = makeTile(t); node.classList.add("enter"); tiles.set(t.key, node); board.append(node); if (t.kind === "screen" && focus === "") focus = null; }
@@ -182,7 +185,7 @@ export function voiceStage(ch) {
   function place() {
     const W = board.clientWidth, H = board.clientHeight, n = order.length;
     if (!W || !n) return;
-    auto = order.find(t => t.kind === "watch")?.key || order.findLast(t => t.kind === "screen" && t.id !== S.me.id)?.key || null;
+    auto = order.find(t => t.kind === "watch")?.key || order.findLast(t => t.kind === "screen" && t.id !== S.me.id)?.key || order.find(t => t.kind === "board")?.key || null;
     const main = focus === "" ? null : tiles.has(focus) ? focus : auto, put = (key, x, y, w, hh) => {
       const st = tiles.get(key).style; st.left = `${Math.round(x)}px`; st.top = `${Math.round(y)}px`; st.width = `${Math.round(w)}px`; st.height = `${Math.round(hh)}px`;
       tiles.get(key).classList.toggle("focused", key === main);
@@ -209,7 +212,7 @@ export function voiceStage(ch) {
       put(t.key, left + (i % cols) * (w + GAP), top + r * (hh + GAP), w, hh);
     });
   }
-  function clear() { player?.destroy(); player = null; tiles.forEach(n => { const v = n.querySelector("video"); if (v) v.srcObject = null; }); tiles.clear(); board.replaceChildren(); floats.replaceChildren(); order = []; focus = null; }
+  function clear() { player?.destroy(); canvas?.destroy(); player = canvas = null; tiles.forEach(n => { const v = n.querySelector("video"); if (v) v.srcObject = null; }); tiles.clear(); board.replaceChildren(); floats.replaceChildren(); order = []; focus = null; }
 
   /** Tepki ya da ses efekti, gönderenin kutucuğundan yükselir. */
   function float(userId, content) {
@@ -222,6 +225,14 @@ export function voiceStage(ch) {
   const mine = d => d.channel_id === ch.id;
   listen("voice", d => mine(d) && draw());
   listen("voice:me voice:media voice:watch voice:ringing ready server_refresh", draw);
+  // Tahta büyük alan ister: açılınca öne gelir ve sahne büyür, kapanınca sahne eski boyuna döner
+  let grew = false;
+  listen("voice:board-open", () => {
+    if (view !== "live") return;
+    if (drawing.open && !tiles.has("board")) { focus = "board"; if (!el.classList.contains("expanded")) { grew = true; el.classList.add("expanded"); } }
+    else if (!drawing.open && grew) { grew = false; el.classList.remove("expanded"); emit("voice:stage"); }
+    draw();
+  });
   listen("prefs", k => view === "live" && ["voiceMode", "quality"].includes(k) && drawBar());
   listen("user_update member_update", d => { const id = d.id || d.member?.user.id; if (states().some(s => s.user.id === id)) draw(); });
   listen("channel_update", d => { if (d.id === ch.id) { ch = channel(ch.id) || ch; draw(); } });
@@ -234,5 +245,5 @@ export function voiceStage(ch) {
   ro.observe(board);
   document.addEventListener("fullscreenchange", drawBar);
   draw();
-  return { el, destroy() { offs.forEach(f => f()); ro.disconnect(); clear(); clearInterval(clock); cancelAnimationFrame(frame); document.removeEventListener("fullscreenchange", drawBar); } };
+  return { el, shrink() { if (el.classList.contains("expanded")) resize(); }, destroy() { offs.forEach(f => f()); ro.disconnect(); clear(); clearInterval(clock); cancelAnimationFrame(frame); document.removeEventListener("fullscreenchange", drawBar); } };
 }

@@ -20,6 +20,7 @@ watches: dict[int, dict] = {}            # kanal → birlikte izleme
 manual: dict[int, dict] = {}             # kullanıcı → elle girilen etkinlik
 handlers = {}
 RTC_MAX = 64 * 1024
+RING_MS = 45_000  # views/voice.js ile aynı
 
 
 def on(name):
@@ -136,6 +137,7 @@ def join(c, d):
             _start_call(ch, c.uid)
         elif len(room) > 1:
             calls[cid]["answered"] = True
+        calls[cid]["done"].add(c.uid)
 
 
 @on("voice_leave")
@@ -217,8 +219,15 @@ def _start_call(ch, uid: int):
     cid, caller = ch["id"], views.user(uid)
     msg = messages.system_message(ch, f"{caller['name']} bir arama başlattı.", {"event": "call"}, uid)
     messages._mark_read(cid, uid, msg["id"])
-    calls[cid] = {"message": msg["id"], "at": now(), "name": caller["name"], "answered": False}
+    calls[cid] = {"message": msg["id"], "at": now(), "name": caller["name"], "answered": False, "from": uid, "done": {uid}}
     hub.push(_members(cid), "call", {"channel_id": cid, "from": caller}, skip=uid)
+
+
+def ringing(uid: int) -> list[dict]:
+    """Kişiyi şu anda çaldıran, henüz yanıtlamadığı aramalar: sayfası yenilenirse telefon yeniden çalsın."""
+    t = now()
+    return [{"channel_id": cid, "from": views.user(c["from"]), "age": t - c["at"]} for cid, c in calls.items()
+            if t - c["at"] < RING_MS and uid not in c["done"] and uid in _members(cid)]
 
 
 def _span(seconds: int) -> str:
@@ -246,6 +255,7 @@ def call_decline(c, d):
     ch, _ = channel(cid, c.uid)
     if cid not in calls or where.get(c.uid) == cid:
         return
+    calls[cid]["done"].add(c.uid)
     if ch["kind"] == "dm":  # iki kişilik aramada ret, aramayı bitirir (call_end + "yanıtlayan olmadı")
         for uid in list(rooms.get(cid, ())):
             drop_user(uid)

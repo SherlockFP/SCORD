@@ -8,8 +8,10 @@ import { confetti, scene, sticker } from "../art.js";
 import { goChannel } from "../router.js";
 import { gameCard } from "./games.js";
 import { userMenu } from "./profile.js";
+import { roleCard } from "./role-panel.js";
 import { startCall } from "./voice.js";
 import { sendMessage, textInput } from "./composer.js";
+import { remindMenu, toggleSaved } from "./saved.js";
 
 const STICKER = /^<sticker:([a-z0-9_-]+)>$/, GIF = /^https:\/\/[\w.-]+\.giphy\.com\/\S+$/;
 const POST = new RegExp(`${location.origin.replaceAll(".", "\\.")}/#/gonderi/(\\d+)`); // akıştan paylaşılan gönderi
@@ -31,7 +33,8 @@ export function summary(m) {
   return n > 1 ? `${n} dosya` : n ? "Dosya" : m.kind === "game" ? "Oyun" : "Mesaj";
 }
 
-function pinged(m) {
+/** Benden bahsediyor ya da mesajımı yanıtlıyor mu? */
+export function pinged(m) {
   if (mine(m)) return false;
   const roles = S.servers.get(serverId(m))?.my_roles || [];
   return m.reply_to?.author?.id === S.me.id || new RegExp(`<@${S.me.id}>|(?<![\\w@\\\\])@(?:everyone|here)\\b${roles.map(r => `|<@&${r}>`).join("")}`).test(m.content);
@@ -41,7 +44,7 @@ function pinged(m) {
 export function messageEl(m, { compact = false, thread = false, preview = false, fresh = false } = {}) {
   const el = h("article.msg", { class: [`k-${m.kind}`, compact && "compact", preview && "preview"].filter(Boolean).join(" "), tabIndex: preview ? null : -1, dataset: { id: m.id, author: m.author.id } });
   Object.assign(el, { m, inThread: thread, isPreview: preview });
-  if (m.kind === "system") return systemRow(el, m);
+  if (m.kind === "system") return systemRow(el, m, fresh);
   if (relation(m.author.id) === "blocked" && !preview) {
     el.classList.add("blocked");
     return fill(el, h("div.msg-gutter", null, icon("ban", 16)), h("div.msg-main", null, h("p.muted", null, "Engellediğin birinin mesajı. ", h("button.linkish", { type: "button", onclick: () => { el.classList.remove("blocked"); build(el, fresh); } }, "Göster"))));
@@ -52,7 +55,7 @@ export function messageEl(m, { compact = false, thread = false, preview = false,
 function build(el, fresh) {
   const { m } = el, who = m.author.id ? { type: "button", "data-profile": m.author.id, oncontextmenu: e => userMenu(e, m.author.id, serverId(m)) } : { type: "button", disabled: true };
   el.classList.toggle("pinged", pinged(m));
-  el.card = m.kind === "poll" ? pollCard(m) : m.kind === "roll" ? rollCard(m, fresh) : m.kind === "game" ? gameCard(m) : null;
+  el.card = m.kind === "poll" ? pollCard(m) : m.kind === "roll" ? rollCard(m, fresh) : m.kind === "game" ? gameCard(m) : m.kind === "roles" ? roleCard(m) : null;
   el.content = h("div.msg-content"); el.reacts = h("div.reactions"); el.threadBox = h("div.thread-box"); el.flags = h("span.msg-flags");
   el.nameEl = h("button.msg-name.ellipsis", who);
   fill(el,
@@ -70,7 +73,7 @@ export function updateMessage(el, m) {
   const old = el.m; el.m = m;
   if (m.kind === "system" || el.classList.contains("blocked")) return;
   if (old.content !== m.content || old.edited_at !== m.edited_at) { if (!el.editor) paintContent(el); el.classList.toggle("pinged", pinged(m)); }
-  if (m.kind === "poll") el.card.update(m);
+  if (m.kind === "poll" || m.kind === "roles") el.card.update(m);
   if (m.kind === "game" && JSON.stringify(old.meta) !== JSON.stringify(m.meta)) { const next = gameCard(m); el.card.replaceWith(next); el.card = next; }
   if (old.pinned !== m.pinned) paintFlags(el);
   paintReactions(el); paintThread(el);
@@ -80,7 +83,11 @@ export function paintName(el) {
   const { m } = el, d = m.author.id ? display(m.author, serverId(m)) : m.author;
   el.nameEl.textContent = d.name; el.nameEl.style.color = d.color || "";
 }
-function paintFlags(el) { fill(el.flags, el.m.pinned && h("span", { "data-tip": "Sabitlenmiş", "aria-label": "Sabitlenmiş" }, icon("pin", 13))); }
+function paintFlags(el) {
+  fill(el.flags, el.m.pinned && h("span", { role: "img", "data-tip": "Sabitlenmiş", "aria-label": "Sabitlenmiş" }, icon("pin", 13)),
+    S.saved.has(el.m.id) && !el.isPreview && h("span", { role: "img", "data-tip": "Kaydedildi", "aria-label": "Kaydedildi" }, icon("bookmark", 13)));
+}
+on("saved", d => document.querySelectorAll(`.msg[data-id="${d.message_id}"]`).forEach(el => { if (el.flags) paintFlags(el); if (el === barFor && bar) { bar.remove(); barFor = null; if (el.matches(":hover")) showToolbar(el); } }));
 
 function replyRow(r) {
   const gone = r.deleted, who = !gone && display(r.author);
@@ -90,9 +97,16 @@ function replyRow(r) {
 /** Yanıtlanan mesaj değişince ya da silinince önizlemeyi tazeler. */
 export function refreshReply(el, ref) { el.m.reply_to = ref; el.querySelector(":scope > .msg-reply")?.replaceWith(replyRow(ref)); }
 
+/** Yuvarlak gün sayısına ulaşan seri; canlı gelirse konfetiyle. */
+function streakRow(el, m, fresh) {
+  const n = m.meta.count, card = h("div.streak-card", { class: fresh ? "live" : "" }, h("span.streak-big", { class: n > 99 ? "wide" : "", "aria-hidden": "true" }, icon("flame", 52), h("b", null, n)), h("div", null, h("strong", null, m.content), h("small", null, `${dayOf(m.created_at)} ${timeOf(m.created_at)}`)));
+  if (fresh) requestAnimationFrame(() => confetti(card));
+  return fill(el, h("div.msg-gutter"), h("div.msg-main", null, card));
+}
 const SYSTEM_ICONS = { join: "user-plus", leave: "log-out", pin: "pin", call: "phone", event: "calendar", level: "sparkles", rename: "pencil" };
-function systemRow(el, m) {
+function systemRow(el, m, fresh) {
   const e = m.meta.event, other = m.author.id && !mine(m);
+  if (e === "streak") return streakRow(el, m, fresh);
   let extra = null;
   if (e === "join" && serverId(m) && other) extra = button("El salla", busy(async b => { const t = b.currentTarget; await api.post(`/users/${m.author.id}/wave`); t.disabled = true; toast(`${m.author.name} kişisine el salladın.`, { kind: "ok" }); }), { kind: "small", icon: "hand" });
   if (e === "pin") extra = h("button.linkish", { type: "button", onclick: () => emit("chat:jump", { id: m.meta.message_id, el }) }, "Mesaja git");
@@ -129,9 +143,9 @@ function imageBox(a, single) {
   return h("button.att-img", { type: "button", "aria-label": `${a.name}, büyüt`, dataset: { name: a.name }, style: single && a.w ? { ...fit(a), aspectRatio: `${a.w}/${a.h}` } : {}, onclick: e => lightbox(e.currentTarget) }, img);
 }
 
-/** Tam ekran görsel; ok tuşlarıyla listedeki diğer görseller arasında gezilir. */
-function lightbox(from) {
-  const all = [...(from.closest(".msgs") || from.closest(".msg")).querySelectorAll(".att-img:not(.broken)")];
+/** go: verilirse "Mesaja git" düğmesi çıkar (galeri). Tam ekran görsel; ok tuşlarıyla listedeki diğer görseller arasında gezilir. */
+export function lightbox(from, go) {
+  const all = [...from.closest(".msgs, .gal, .msg:not(.msgs *)").querySelectorAll(".att-img:not(.broken)")];
   let i = all.indexOf(from);
   const img = h("img", { alt: "", draggable: false, onclick: () => stage.classList.toggle("zoom") }), name = h("b.ellipsis"), info = h("small"), stage = h("div.lb-stage", { onclick: e => { if (e.target === stage) m.close(); } }, img);
   const down = h("a.icon-btn", { "aria-label": "İndir", "data-tip": "İndir" }, icon("download")), open = h("a.icon-btn", { target: "_blank", rel: "noopener", "aria-label": "Yeni sekmede aç", "data-tip": "Yeni sekmede aç" }, icon("external-link"));
@@ -139,14 +153,14 @@ function lightbox(from) {
   function show(n) {
     if (!all[n]) return;
     const dir = Math.sign(n - i); i = n;
-    const src = all[i].querySelector("img").src, msg = all[i].closest(".msg").m;
+    const src = all[i].querySelector("img").src, msg = all[i].m || all[i].closest(".msg").m; // galeride mesajın kendisi değil, özeti vardır
     stage.classList.remove("zoom"); img.src = src; name.textContent = display(msg.author, serverId(msg)).name;
     info.textContent = [fullTime(msg.created_at), all.length > 1 && `${i + 1}/${all.length}`].filter(Boolean).join(", ");
     down.href = open.href = src; down.download = all[i].dataset.name || "gorsel";
     prev.disabled = !i; next.disabled = i === all.length - 1;
     if (dir && !calm()) img.animate([{ opacity: 0, translate: `${dir * 40}px 0` }, {}], { duration: 220, easing: "cubic-bezier(.2,.8,.2,1)" });
   }
-  const m = modal({ title: "Görsel", bare: true, size: "lightbox", body: [h("header.lb-head", null, h("span.grow", null, name, info), open, down, iconButton("x", "Kapat", () => m.close())), stage, prev, next], onclose: () => from.isConnected && from.focus({ preventScroll: true }) });
+  const m = modal({ title: "Görsel", bare: true, size: "lightbox", body: [h("header.lb-head", null, h("span.grow", null, name, info), go && iconButton("message-circle", "Mesaja git", () => { m.close(); go(all[i].m); }), open, down, iconButton("x", "Kapat", () => m.close())), stage, prev, next], onclose: () => from.isConnected && from.focus({ preventScroll: true }) });
   m.el.addEventListener("keydown", e => { if (e.key === "ArrowLeft") show(i - 1); if (e.key === "ArrowRight") show(i + 1); });
   show(i);
 }
@@ -320,6 +334,7 @@ export function showToolbar(el) {
     canWrite(m) && iconButton("reply", "Yanıtla", () => emit("chat:reply", { m: el.m, thread: el.inThread })),
     canWrite(m) && !el.inThread && iconButton("messages-square", "Konu aç", () => emit("chat:thread", { m: el.m })),
     mine(m) && m.kind === "text" && iconButton("pencil", "Düzenle", () => startEdit(el)),
+    iconButton(S.saved.has(m.id) ? "bookmark-check" : "bookmark", S.saved.has(m.id) ? "Kaydı kaldır" : "Kaydet", () => toggleSaved(m), { class: S.saved.has(m.id) ? "on" : "" }),
     iconButton("ellipsis", "Diğer", e => messageMenu(e, el)));
   el.append(bar);
 }
@@ -329,15 +344,20 @@ export function messageMenu(e, el) {
   const { m } = el;
   if (m.pending || m.failed || el.isPreview) return;
   const sys = m.kind === "system", anchor = e.type === "contextmenu" ? e : e.currentTarget || el;
+  const picked = selected()?.el === el ? selected().text : ""; // menü açılınca seçim kaybolabilir
   if (e.type === "contextmenu") e.preventDefault();
   el.classList.add("held");
   menu(anchor, [
     !sys && canReact(m) && { label: "Tepki ekle", icon: "smile-plus", run: () => pickReaction(m, el.querySelector(".msg-tools") || el) },
     !sys && canWrite(m) && { label: "Yanıtla", icon: "reply", run: () => emit("chat:reply", { m, thread: el.inThread }) },
     !sys && canWrite(m) && !el.inThread && { label: "Konu aç", icon: "messages-square", run: () => emit("chat:thread", { m }) },
+    m.kind === "text" && m.content && !STICKER.test(m.content) && canWrite(m) && { label: "Alıntıla", icon: "quote", run: () => emit("chat:quote", { m, thread: el.inThread, text: picked || m.content.replace(/<@&?\d+>|<#\d+>|<:\w+:\d+>/g, plain) }) },
     mine(m) && m.kind === "text" && { label: "Düzenle", icon: "pencil", run: () => startEdit(el) },
+    !sys && "-",
+    !sys && { label: S.saved.has(m.id) ? "Kaydı kaldır" : "Kaydet", icon: S.saved.has(m.id) ? "bookmark-check" : "bookmark", run: () => toggleSaved(m) },
+    !sys && { label: "Bana hatırlat", icon: "alarm-clock", run: () => remindMenu(anchor.isConnected === false ? el : anchor, m) },
     ["text", "voice"].includes(m.kind) && { label: "İlet", icon: "forward", run: () => forward(m) }, !sys && "-",
-    m.content && !STICKER.test(m.content) && { label: "Metni kopyala", icon: "copy", run: () => copy(getSelection().toString() || m.content.replace(/<@&?\d+>|<#\d+>|<:\w+:\d+>/g, plain)) },
+    m.content && !STICKER.test(m.content) && { label: "Metni kopyala", icon: "copy", run: () => copy(picked || getSelection().toString() || m.content.replace(/<@&?\d+>|<#\d+>|<:\w+:\d+>/g, plain)) },
     { label: "Bağlantıyı kopyala", icon: "link", run: () => copy(`${location.origin}/#/k/${m.channel_id}/${m.id}`) },
     !el.inThread && { label: "Buradan okunmadı say", icon: "mail-open", run: () => emit("chat:unread", { m }) },
     m.edited_at && { label: "Düzenleme geçmişi", icon: "history", run: () => showHistory(m) },
@@ -347,6 +367,27 @@ export function messageMenu(e, el) {
     (mine(m) && !sys || canModerate(m)) && { label: "Sil", icon: "trash-2", danger: true, hint: e.shiftKey ? "Hemen" : "", run: () => remove(m, e.shiftKey) },
   ], { onclose: () => el.classList.remove("held") });
 }
+// ── Alıntı ── Mesaj metninin bir parçası seçilince yanında küçük bir düğme belirir.
+/** Tek bir mesajın metni içindeki seçim → {el, text, range} ya da null. */
+function selected() {
+  const s = getSelection(); if (!s.rangeCount || s.isCollapsed) return null;
+  const range = s.getRangeAt(0), node = range.commonAncestorContainer, box = (node.nodeType === 1 ? node : node.parentElement).closest(".msg-text"), el = box?.closest(".msg"), text = s.toString().trim();
+  return el?.m && !el.isPreview && text ? { el, text, range } : null;
+}
+const quotePop = h("div.quote-pop", { popover: "manual" }, h("button", { type: "button", onpointerdown: e => e.preventDefault(), onclick: () => { const s = selected(); quotePop.hidePopover(); if (s) { getSelection().removeAllRanges(); emit("chat:quote", { m: s.el.m, thread: s.el.inThread, text: s.text }); } } }, icon("quote", 15), "Alıntıla"));
+document.body.append(quotePop);
+function offerQuote() {
+  const s = selected(), show = s && canWrite(s.el.m) && s.el.m.kind === "text" && !document.querySelector(".popover");
+  if (!show) return quotePop.matches(":popover-open") && quotePop.hidePopover();
+  const r = s.range.getBoundingClientRect(), below = matchMedia("(pointer: coarse)").matches || r.top < 60; // dokunmatikte üstte tarayıcının kendi menüsü durur
+  if (!quotePop.matches(":popover-open")) quotePop.showPopover();
+  quotePop.style.left = `${Math.max(8, Math.min(innerWidth - quotePop.offsetWidth - 8, r.left + (r.width - quotePop.offsetWidth) / 2))}px`;
+  quotePop.style.top = `${below ? Math.min(innerHeight - 50, r.bottom + 10) : r.top - quotePop.offsetHeight - 6}px`;
+}
+let quoteTimer; const soonQuote = () => { clearTimeout(quoteTimer); quoteTimer = setTimeout(offerQuote, 120); };
+document.addEventListener("pointerup", soonQuote); document.addEventListener("selectionchange", () => { if (getSelection().isCollapsed) soonQuote(); });
+document.addEventListener("scroll", () => quotePop.matches(":popover-open") && quotePop.hidePopover(), true); on("route", () => quotePop.matches(":popover-open") && quotePop.hidePopover());
+
 /** Seçili mesajda kısayollar: Shift+tık ya da Shift+Delete onay sormadan siler. */
 export function messageKey(e, el) {
   const { m } = el;
@@ -401,11 +442,14 @@ export function choose({ title, subtitle, items, label, max = 10, none = "Eşle�
     search.focus();
   });
 }
-async function forward(m) {
-  const items = [...[...S.dms.values()].map(c => ({ c, hint: c.kind === "group" ? `${c.members.length} kişi` : "Özel mesaj", node: c.kind === "dm" ? avatar(user(dmPeer(c).id), 32) : h("span.choose-icon", null, icon("users", 17)) })),
+/** Yazabildiğim bütün sohbetler, en son konuşulan önce: choose() öğeleri. */
+export function chatItems() {
+  return [...[...S.dms.values()].map(c => ({ c, hint: c.kind === "group" ? `${c.members.length} kişi` : "Özel mesaj", node: c.kind === "dm" ? avatar(user(dmPeer(c).id), 32) : h("span.choose-icon", null, icon("users", 17)) })),
     ...[...S.servers.values()].flatMap(s => s.channels.filter(canSend).map(c => ({ c, hint: s.name, node: serverIcon(s, 32) })))]
     .sort((a, b) => b.c.last_message_id - a.c.last_message_id).map(i => ({ ...i, id: i.c.id, name: i.c.server_id ? `#${i.c.name}` : channelName(i.c) }));
-  const targets = await choose({ title: "Mesajı ilet", subtitle: summary(m).slice(0, 80), items, label: "İlet", max: 5, none: "Bu adla bir sohbet yok." });
+}
+async function forward(m) {
+  const targets = await choose({ title: "Mesajı ilet", subtitle: summary(m).slice(0, 80), items: chatItems(), label: "İlet", max: 5, none: "Bu adla bir sohbet yok." });
   if (!targets) return;
   try {
     // Sunucu yalnızca kişinin kendi yüklediği dosyayı kabul eder; ekler bu yüzden yeniden yüklenir

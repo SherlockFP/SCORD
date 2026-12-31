@@ -8,7 +8,7 @@ from typing import Literal
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from . import community, db, hub, messages, views, voice
+from . import community, db, hub, messages, progress, views, voice
 from .core import (ADMIN, ALL_PERMS, BAN, DEFAULT_PERMS, INVITE, KICK, MANAGE_CHANNELS, MANAGE_ROLES, MANAGE_SERVER, MOD_PERMS, TIMEOUT,
                    Me, asset, audit, can_view, color, fail, id_at, id_time, limit, member, need, new_id, now, outrank, perms, rank, text)
 from .core import channel as open_channel
@@ -203,6 +203,7 @@ async def create_server(body: ServerCreate, me: Me):
         audit(sid, me["id"], "Sunucuyu oluşturdu", name)
     data = views.server(get_server(sid), me["id"])
     hub.push([me["id"]], "server_add", data)
+    progress.check(me["id"], "sunucu")
     return data
 
 

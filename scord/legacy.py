@@ -7,7 +7,7 @@ import re
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from . import db, hub, media, views
+from . import db, hub, media, progress, views
 from .core import (ADMIN, ALL_PERMS, ATTACH, BAN, CONNECT, DEFAULT_PERMS, INVITE, KICK, MANAGE_CHANNELS, MANAGE_EVENTS, MANAGE_ROLES,
                    MANAGE_SERVER, MENTION_ALL, MOD_PERMS, MOVE, SEND, SPEAK, STREAM, TIMEOUT, id_at, member, new_id, now)
 
@@ -263,6 +263,7 @@ def claim(uid: int, nick: str, password: str):
     except Exception:
         log.exception("Eski kimlik bağlanamadı: %s", uid)
         return
+    progress.award(uid, "eski")
     for r in servers:
         hub.push(hub.server_users(r["server_id"]), "member_add",
                  {"server_id": r["server_id"], "member": views.member(member(r["server_id"], uid))}, skip=uid)

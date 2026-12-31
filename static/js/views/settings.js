@@ -1,13 +1,14 @@
 // Ayarlar penceresi, özel durum penceresi ve görsel kırpma. Tercihler anında, profil metni "Kaydet" ile yazılır.
 import * as api from "../api.js";
 import { DEFAULTS, S, channel, channelName, on, pref, setPref } from "../store.js";
-import { $, add, ago, avatar, busy, button, confirmBox, copy, field, fill, h, icon, iconButton, modal, oops, pickFile, range, segmented, select, serverIcon, spinner, statusName, toast, toggle } from "../ui.js";
+import { $, add, ago, avatar, busy, button, confirmBox, copy, field, fileSize, fill, h, icon, iconButton, modal, oops, pickFile, range, segmented, select, serverIcon, spinner, statusName, toast, toggle } from "../ui.js";
 import { emojiNode, format } from "../format.js";
 import { fold, pickEmoji } from "../emoji.js";
 import { confetti, scene } from "../art.js";
 import { messageEl } from "./message.js";
 import { play } from "../sfx.js";
 import { SHORTCUTS } from "../switcher.js";
+import { levelValue, levels, pickLevel } from "./notify-level.js";
 import { threshold } from "../voice/tune.js";
 
 const ACCENTS = ["#6366f1", "#8b5cf6", "#e5679a", "#ef5350", "#ff7a59", "#f5a524", "#7fb83d", "#2fbfa7", "#45c4d6", "#4ea8f5"];
@@ -17,14 +18,14 @@ const MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz"
 
 // Arama dizini: [bölüm, ekrandaki başlık, ek arama sözcükleri]. Başlık, açılan bölümde aynen bulunur (bkz. jump).
 const INDEX = [
-  ["hesap", "Kullanıcı adı"], ["hesap", "Parola", "şifre değiştir"], ["hesap", "Açık oturumlar", "cihaz çıkış güvenlik"], ["hesap", "Hesabı sil", "kapat kaldır"],
+  ["hesap", "Kullanıcı adı"], ["hesap", "Parola", "şifre değiştir"], ["hesap", "Açık oturumlar", "cihaz çıkış güvenlik"], ["hesap", "Dosya alanı", "kota depolama yer yükleme"], ["hesap", "Hesabı sil", "kapat kaldır"],
   ["profil", "Profil fotoğrafı", "avatar resim"], ["profil", "Kapak görseli", "banner arka plan"], ["profil", "Profil rengi", "vurgu"], ["profil", "Görünen ad", "isim"], ["profil", "Zamirler"], ["profil", "Hakkında", "biyografi bio"], ["profil", "Doğum günü", "yaş tarih"],
   ["gizlilik", "Sana kim yazabilir?", "dm özel mesaj istek"], ["gizlilik", "Çevrimiçi durumu", "görünmez boşta rahatsız etme"], ["gizlilik", "Okundu bilgisi", "görüldü mavi tik"], ["gizlilik", "Özel durum", "emoji etkinlik oynuyor"], ["gizlilik", "Engellenenler", "blok"],
   ["gorunum", "Tema", "karanlık açık gece gün okyanus orman renk"], ["gorunum", "Vurgu rengi", "accent renk"], ["gorunum", "Yoğunluk", "sıkı rahat kompakt"], ["gorunum", "Yazı boyutu", "font punto büyük"], ["gorunum", "Sohbet zemini", "arka plan desen noktalı"], ["gorunum", "Hareket", "animasyon azalt"],
   ["gorunum", "Enter ile gönder", "klavye mesaj"], ["gorunum", "24 saatlik saat", "zaman biçimi"], ["gorunum", "Bağlantı önizlemeleri", "youtube gömülü embed"], ["gorunum", "Seviye ve XP", "puan"],
   ["ses", "Mikrofon", "giriş aygıt"], ["ses", "Hoparlör", "kulaklık çıkış aygıt"], ["ses", "Mikrofon düzeyi", "ses yüksekliği"], ["ses", "Çıkış düzeyi", "ses yüksekliği"], ["ses", "Kendini dinle", "mikrofon testi deneme"],
   ["ses", "Konuşma biçimi", "bas konuş ptt ses algılama tuş"], ["ses", "Ses eşiği", "hassasiyet"], ["ses", "Gürültü engelleme"], ["ses", "Yankı giderme"], ["ses", "Otomatik kazanç"], ["ses", "Ses kalitesi", "bit hızı müzik"], ["ses", "Gecikme", "ping tampon"], ["ses", "Kamera", "görüntü video"], ["ses", "Ekran paylaşımı akıcılığı", "fps yayın"],
-  ["bildirim", "Masaüstü bildirimleri", "izin"], ["bildirim", "Uygulama sesleri", "bildirim efekt ses panosu"], ["bildirim", "Ses yüksekliği"], ["bildirim", "Özel mesajlar"], ["bildirim", "Bahsetmeler ve yanıtlar", "mention"], ["bildirim", "Arkadaşlık", "istek el salla"], ["bildirim", "Sessize alınanlar", "sustur"],
+  ["bildirim", "Masaüstü bildirimleri", "izin"], ["bildirim", "Uygulama sesleri", "bildirim efekt ses panosu"], ["bildirim", "Ses yüksekliği"], ["bildirim", "Özel mesajlar"], ["bildirim", "Bahsetmeler ve yanıtlar", "mention"], ["bildirim", "Arkadaşlık", "istek el salla"], ["bildirim", "Sohbete özel bildirimler", "sustur sessiz kanal sunucu bahsetme"],
   ["kisayol", "Klavye kısayolları", "tuş"], ["hakkinda", "Hakkında", "lisans sürüm bağlantı ping"],
 ];
 const NAV = [
@@ -105,9 +106,13 @@ function hesap(el) {
   const who = h("div.set-who");
   const drawWho = () => fill(who, avatar(S.me, 64), h("div.grow", null, h("h3.ellipsis", null, S.me.name), h("p.muted.ellipsis", null, "@" + S.me.username)), button("Profili düzenle", () => openSettings("profil"), { icon: "pencil" }));
   drawWho();
+  const space = h("div", null, spinner());
+  api.get("/me/storage").then(({ used, quota }) => fill(space, h("div.set-line", null, h("b.grow", null, `${fileSize(used)} kullanılıyor`), h("small", null, `Toplam ${fileSize(quota)}`)),
+    h("div.quota", { role: "meter", "aria-label": "Dosya alanı", "aria-valuemin": 0, "aria-valuemax": quota, "aria-valuenow": used, class: used > quota * .9 ? "full" : "" }, used > 0 && h("i", { style: { "--p": Math.min(1, used / quota) } })))).catch(e => fill(space, h("p.muted", null, e.message)));
   add(el, h("section.set-card", null, who, h("hr"),
     line("Kullanıcı adı", "Arkadaşların seni bununla ekler. Değiştirilemez.", button(S.me.username, () => copy(S.me.username, "Kullanıcı adın kopyalandı").catch(oops), { icon: "copy" })),
     line("Parola", "Değiştirince diğer cihazlardaki oturumların kapanır.", open), form),
+    card("Dosya alanı", "Gönderdiğin fotoğraf, video ve dosyalar burada yer kaplar. Mesajı silince dosyası da silinir.", space),
     card("Açık oturumlar", "Tanımadığın bir cihaz görürsen hepsini kapat ve parolanı değiştir.", list, others),
     h("section.set-card", null, line("Çıkış yap", "Bu cihazdaki oturumun kapanır.", button("Çıkış yap", busy(async () => (await import("../main.js")).logout()), { icon: "log-out" })),
       line("Hesabı sil", "Profilin, arkadaşların ve gönderilerin kalıcı olarak silinir.", button("Hesabı sil", deleteAccount, { kind: "danger" }))));
@@ -396,16 +401,17 @@ function bildirim(el) {
         perm === "default" && button("İzin iste", busy(async () => { const r = await Notification.requestPermission(); if (r === "granted") setPref("desktop", true); drawDesk(); }), { kind: "primary", icon: "bell" })));
   };
   const drawMuted = () => {
-    const rows = Object.keys(pref("muted")).map(Number).map(id => { const s = S.servers.get(id), c = !s && channel(id); return s ? [id, s.name, "Sunucu", serverIcon(s, 38)] : c && [id, c.server_id ? c.name : channelName(c), c.server_id ? S.servers.get(c.server_id).name : "Özel mesaj", h("span.set-icon", null, icon(c.kind === "voice" ? "volume-2" : c.server_id ? "hash" : "message-circle", 19))]; }).filter(Boolean);
-    fill(muted, rows.length ? rows.map(([id, name, sub, art]) => h("div.set-item", null, art, h("div.grow", null, h("b.ellipsis", null, name), h("small", null, sub)), button("Sesini aç", () => { const m = { ...pref("muted") }; delete m[id]; setPref("muted", m); }, { kind: "small", icon: "bell" }))) : h("p.muted", null, "Sessize aldığın sunucu ve kanallar burada listelenir. Sağ tık menüsünden ekleyebilirsin."));
+    const ids = [...new Set([...Object.keys(pref("notify")), ...Object.keys(pref("muted"))])].map(Number);
+    const rows = ids.map(id => { const s = S.servers.get(id), c = !s && channel(id); return s ? [id, s.name, "Sunucu", serverIcon(s, 38)] : c && [id, c.server_id ? c.name : channelName(c), c.server_id ? S.servers.get(c.server_id).name : "Özel mesaj", h("span.set-icon", null, icon(c.kind === "voice" ? "volume-2" : c.server_id ? "hash" : "message-circle", 19))]; }).filter(Boolean);
+    fill(muted, rows.length ? rows.map(([id, name, sub, art]) => { const pick = select(levels(id), levelValue(id), v => pickLevel(id, v)); pick.setAttribute("aria-label", `${name} bildirimleri`); return h("div.set-item", null, art, h("div.grow", null, h("b.ellipsis", null, name), h("small.ellipsis", null, sub)), h("div.set-level", null, pick)); }) : h("p.muted", null, "Bir sohbetin, kanalın ya da sunucunun menüsünden Bildirimler'i seçersen burada listelenir."));
   };
   drawDesk(); drawMuted();
   const vol = range("Ses yüksekliği", pref("soundVolume"), { onchange: v => { setPref("soundVolume", v); play("message"); } });
   const sound = h("div.set-sub", { inert: !pref("sounds") }, vol, h("div.row", null, [["message", "Mesaj"], ["mention", "Bahsetme"], ["call", "Arama"]].map(([id, l]) => button(l, () => play(id), { icon: "play", kind: "small" }))));
   add(el, card(null, null, desk, toggle("Uygulama sesleri", pref("sounds"), v => { setPref("sounds", v); sound.inert = !v; }, "Bildirim, arama, mikrofon ve ses panosu efektleri."), sound),
-    card("Neler için haber verilsin?", "Sessize aldığın yerlerden bildirim gelmez.", prefToggle("notifyDm", "Özel mesajlar", "Birebir ve grup sohbetleri."), prefToggle("notifyMention", "Bahsetmeler ve yanıtlar", "Biri adını yazdığında ya da mesajını yanıtladığında."), prefToggle("notifyFriends", "Arkadaşlık", "İstekler, kabuller ve el sallamalar.")),
-    card("Sessize alınanlar", null, muted));
-  const offs = [on("prefs", k => k === "muted" && drawMuted()), on("server_remove channel_delete", drawMuted)];
+    card("Neler için haber verilsin?", "Tek bir sohbet, kanal ya da sunucu için ayrı seçim de yapabilirsin.", prefToggle("notifyDm", "Özel mesajlar", "Birebir ve grup sohbetleri."), prefToggle("notifyMention", "Bahsetmeler ve yanıtlar", "Biri adını yazdığında ya da mesajını yanıtladığında."), prefToggle("notifyFriends", "Arkadaşlık", "İstekler, kabuller ve el sallamalar.")),
+    card("Sohbete özel bildirimler", null, muted));
+  const offs = [on("prefs", k => k === "notify" && drawMuted()), on("server_remove channel_delete", drawMuted)];
   return () => offs.forEach(f => f());
 }
 

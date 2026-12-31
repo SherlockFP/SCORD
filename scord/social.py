@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Path
 from pydantic import BaseModel, Field
 
-from . import auth, db, hub, views, voice, ws
+from . import auth, db, hub, progress, views, voice, ws
 from .core import Me, asset, blocked_between, color, fail, id_time, limit, new_id, now, text
 
 api = APIRouter(prefix="/api")
@@ -221,7 +221,7 @@ async def profile(uid: Id, me: Me):
     d = views.user(u) | {"banner": u["banner"], "bio": u["bio"], "pronouns": u["pronouns"], "birthday": u["birthday"],
                          "created_at": id_time(uid), "relation": kind,
                          "note": db.val("SELECT text FROM notes WHERE user_id=? AND target_id=?", me["id"], uid) or "",
-                         "mutual_servers": [], "mutual_friends": [], "posts": 0}
+                         "mutual_servers": [], "mutual_friends": [], "posts": 0, "badges": []}
     if blocked_between(me["id"], uid):
         return d | {"status": "offline", "custom": {"emoji": "", "text": ""}, "activity": None, "banner": None, "bio": "", "pronouns": "", "birthday": ""}
     if uid != me["id"]:
@@ -231,6 +231,7 @@ async def profile(uid: Id, me: Me):
         d["mutual_friends"] = [views.user(f) for f in db.rows("""
             SELECT u.* FROM relations a JOIN relations b ON b.target_id=a.target_id AND b.user_id=? AND b.kind='friend'
             JOIN users u ON u.id=a.target_id WHERE a.user_id=? AND a.kind='friend' ORDER BY u.name""", uid, me["id"])]
+    d["badges"] = progress.badges(uid)
     d["posts"] = db.val("SELECT count(*) FROM posts WHERE author_id=? AND (visibility='public' OR ?)", uid, uid == me["id"] or kind == "friend")
     return d
 
@@ -434,6 +435,7 @@ async def create_post(body: NewPost, me: Me):
     db.insert("posts", id=pid, author_id=uid, content=content, media=json.dumps(media, ensure_ascii=False), visibility=body.visibility)
     post = _posts([_post(pid, uid)])[0]
     hub.push(_circle(uid), "post", post)
+    progress.check(uid, "gonderi")
     return post
 
 

@@ -269,7 +269,7 @@ export function ago(ms) {
   if (s < 604800) return `${Math.floor(s / 86400)} gün`;
   return new Date(ms).toLocaleDateString(TZ, { day: "numeric", month: "short" });
 }
-export const fileSize = n => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`;
+export const fileSize = n => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(2)} GB`;
 export const duration = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 export const copy = async (value, message = "Kopyalandı") => {
   try { await navigator.clipboard.writeText(value); } catch { return void toast(value, { title: "Tarayıcı kopyalamaya izin vermedi", kind: "error", ms: 9000 }); } // https dışında pano kapalıdır

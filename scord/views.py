@@ -1,7 +1,7 @@
 """Satırları istemciye giden JSON'a çevirir. Biçimlerin tamamı docs/API.md içinde."""
 import json
 
-from . import db, hub, voice
+from . import db, hub, progress, voice
 from .core import INVITE, can_view, id_at, id_time, now, perms
 
 
@@ -148,11 +148,13 @@ def dms(uid: int) -> list[dict]:
 
 
 def bootstrap(u) -> dict:
+    from . import saved, scheduled  # messages → views döngüsü
     uid = u["id"]
     servers = [server(s, uid) for s in db.rows(
         "SELECT s.* FROM servers s JOIN members m ON m.server_id=s.id WHERE m.user_id=? ORDER BY m.position, m.joined_at", uid)]
     dm_list = dms(uid)
     seen = [c["id"] for s in servers for c in s["channels"]] + [c["id"] for c in dm_list]
-    return {"me": me(u), "servers": servers, "dms": dm_list, "relations": relations(uid),
+    return {"me": me(u), "servers": servers, "dms": dm_list, "relations": relations(uid), "streaks": progress.streaks(uid),
             "unseen": db.val("SELECT count(*) FROM notifications WHERE user_id=? AND seen=0 AND kind<>'friend_request'", uid),  # istekler relations ile sayılır
-            "voice": {cid: voice.states(cid) for cid in seen if voice.rooms.get(cid)}}
+            "voice": {cid: voice.states(cid) for cid in seen if voice.rooms.get(cid)},
+            "calls": voice.ringing(uid), "saved": saved.ids(uid), "reminders": saved.reminders(uid), "scheduled": scheduled.listing(uid)}

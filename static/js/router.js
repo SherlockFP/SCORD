@@ -15,8 +15,9 @@ export function parse(hash = location.hash) {
   if (a === "davet") return { name: "invite", code: b };
   if (a === "arkadaslar") return { name: "friends", tab: b };
   if (a === "ekle") return { name: "add-friend", username: b };
+  if (a === "kaydedilenler") return { name: "saved", tab: b };
   if (a === "gonderi") return { name: "feed", postId: +b };
-  return { name: { akis: "feed", kesfet: "discover", bildirimler: "inbox" }[a] || "home" };
+  return { name: { akis: "feed", kesfet: "discover", bildirimler: "inbox", kelime: "word" }[a] || "home" };
 }
 export const go = path => { if (location.hash === `#/${path}`) emit("route", (S.route = parse())); else location.hash = `#/${path}`; };
 export const goChannel = (id, messageId) => go(`k/${id}${messageId ? `/${messageId}` : ""}`);

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse
 from starlette.requests import ClientDisconnect
 
-from . import db
+from . import db, storage
 from .core import Me, fail, limit, now
 
 api = APIRouter()
@@ -61,6 +61,7 @@ async def upload(request: Request, me: Me):
     too_big = f"Dosya en fazla {MAX_UPLOAD // 1024 // 1024} MB olabilir."
     if int(request.headers.get("content-length") or 0) > MAX_UPLOAD:
         fail(413, too_big)
+    storage.room(me["id"], int(request.headers.get("content-length") or 0))
     key = secrets.token_urlsafe(18)
     part = db.UPLOAD_DIR / f"{key}.part"
     size, head = 0, b""
@@ -75,6 +76,7 @@ async def upload(request: Request, me: Me):
                 f.write(chunk)
         if not size:
             fail(422, "Dosya boş.")
+        storage.room(me["id"], size)  # aynı anda süren yüklemeler birlikte sınırı aşmasın
         kind = sniff(head[:512], request.headers.get("content-type", ""))
         id_ = f"{key}.{EXT[kind]}"
         name = clean_name(request.headers.get("x-filename", ""))

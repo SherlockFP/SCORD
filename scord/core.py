@@ -214,6 +214,9 @@ def color(value: str) -> str:
     return value
 
 
+touched: dict[str, int] = {}  # dosya → son kullanımın sıra numarası: temizlik, tararken yeni kullanılmaya başlanan dosyayı silmesin
+
+
 def asset(url: str | None, user_id: int, kinds=("image/",)) -> str | None:
     """Yalnızca kullanıcının kendi yüklediği dosyaya izin verir; boş değer None olur."""
     if not url:
@@ -222,4 +225,7 @@ def asset(url: str | None, user_id: int, kinds=("image/",)) -> str | None:
     up = m and db.one("SELECT * FROM uploads WHERE id=? AND user_id=?", m[1], user_id)
     if not up or not up["type"].startswith(tuple(kinds)):
         fail(422, "Bu dosya burada kullanılamaz.")
+    touched[up["id"]] = new_id()
+    if len(touched) > 10_000:
+        del touched[next(iter(touched))]
     return url

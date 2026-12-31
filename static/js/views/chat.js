@@ -11,6 +11,9 @@ import { composer, outbox } from "./composer.js";
 import { choose, hideToolbar, messageEl, messageKey, messageMenu, paintReactions, paintThread, refreshReply, showToolbar, startEdit, stopAudio, togglePin, updateMessage } from "./message.js";
 import { membersPanel } from "./members.js";
 import { newDmModal, startDM } from "./friends.js";
+import { directDock } from "./direct.js";
+import { gallery } from "./gallery.js";
+import { flame } from "../streaks.js";
 import { startCall, toggleCamera, voiceStage, V } from "./voice.js";
 
 const PAGE = 50, KEEP = 300, GROUP = 5 * 60_000;
@@ -193,7 +196,7 @@ function messageList(channelId, { threadId = null, intro } = {}) {
 
   // ── Canlı olaylar ──
   const here = (c, t) => c === channelId && (t || null) === threadId;
-  const present = () => document.visibilityState === "visible" && document.hasFocus();
+  const present = () => document.visibilityState === "visible" && document.hasFocus() && !document.querySelector(".voice-stage.expanded"); // büyütülmüş sahne sohbeti örter
   function onPending(m) {
     if (pending.has(m.nonce)) { const old = pending.get(m.nonce), e = pendingEl(m); old.replaceWith(e); pending.set(m.nonce, e); link(e); return; }
     const e = pendingEl(m); pending.set(m.nonce, e); msgs.append(e); link(e); e.classList.add("arrive");
@@ -255,7 +258,7 @@ function messageList(channelId, { threadId = null, intro } = {}) {
     on("chat:progress", d => pending.get(d.nonce)?.style.setProperty("--p", d.p)),
     on("relation", d => each(e => { if (e.m.author.id === d.user.id && !e.m.nonce && e.classList.contains("blocked") !== (d.kind === "blocked")) { const n = make(e.m); e.replaceWith(n); link(n); } })),
     on("prefs", k => { if (k === "embeds" || k === "clock24") { each(e => { if (e.m.nonce) return; const n = make(e.m); e.replaceWith(n); }); relinkAll(); } }),
-    on("offline", () => clearTimeout(readTimer)),
+    on("offline", () => clearTimeout(readTimer)), on("voice:stage voice:me", () => focus()),
   ];
   const paintTopIfEmpty = () => { if (!byId.size && !before) paintTop(); };
   function collapse(e, done) {
@@ -322,7 +325,7 @@ function chatView(id) {
   const col = h("div.chat-col"), row = h("div.chat-row", null, col), head = h("div.chat-head"), root = h("div.chat", null, head, row);
   let panel = null, stage = null;
   const list = messageList(id, { intro });
-  const box = composer(c0, { onup: list.editLast });
+  const box = composer(c0, { onup: list.editLast }), dock = c0.kind === "dm" && directDock(id);
   if (isUnread(c0) && c0.last_read_id) list.setDivider(c0.last_read_id);
 
   function intro(bare) {
@@ -340,10 +343,10 @@ function chatView(id) {
     const bar = topbar(isDm ? null : ic, channelName(c),
       isDm && V.channelId !== id && relation(peer?.id) !== "blocked" && [iconButton("phone", calling ? "Aramaya katıl" : "Sesli ara", () => startCall(id), { class: calling ? "ringing" : "" }), iconButton("video", "Görüntülü ara", async () => { await startCall(id); if (V.channelId === id && !V.video) toggleCamera(); })],
       isDm && iconButton("user-plus", c.kind === "dm" ? "Grup oluştur" : "Kişi ekle", addPeople, { class: "wide-only" }),
-      iconButton("messages-square", "Konular", e => pinsPop(e.currentTarget, "threads"), { class: "wide-only" }), iconButton("pin", "Sabitlenenler", e => pinsPop(e.currentTarget, "pins")),
+      iconButton("messages-square", "Konular", e => pinsPop(e.currentTarget, "threads"), { class: "wide-only" }), iconButton("images", "Medya", () => panel?.kind === "media" ? closePanel() : openGallery(), { class: "wide-only", "aria-pressed": String(panel?.kind === "media") }), iconButton("pin", "Sabitlenenler", e => pinsPop(e.currentTarget, "pins")),
       membersBtn, iconButton("search", "Ara", () => panel?.kind === "search" ? closePanel() : openSearch(), { "aria-pressed": String(panel?.kind === "search") }));
     const title = bar.querySelector("h1");
-    if (peer) { title.before(avatar(peer, 28, { status: true })); title.replaceWith(h("button.dm-title.ellipsis", { type: "button", "data-profile": peer.id }, h("h1.ellipsis", null, peer.name))); }
+    if (peer) { title.before(avatar(peer, 28, { status: true })); title.replaceWith(h("button.dm-title.ellipsis", { type: "button", "data-profile": peer.id }, h("h1.ellipsis", null, peer.name)), flame(peer.id, { label: true }) || ""); }
     else if (c.kind === "group") title.before(c.icon ? h("img.group-icon", { src: c.icon, alt: "" }) : icon("users"));
     if (c.topic) title.after(h("button.topic.ellipsis", { type: "button", onclick: () => modal({ title: `#${c.name}`, body: h("p.topic-full", null, format(c.topic, { channelId: id })) }) }, c.topic));
     fill(head, bar);
@@ -417,6 +420,11 @@ function chatView(id) {
     hint(); q.focus();
   }
 
+  function openGallery() {
+    const g = gallery(id, (mid, thread) => goMessage(id, mid, thread));
+    openPanel({ kind: "media", el: h("aside.media-panel", { "aria-label": "Medya" }, panelHead("Medya", channelName(ch())), g.body), destroy: g.destroy });
+  }
+
   // ── Sabitlenenler ve konular ──
   function pinsPop(anchor, tab) {
     const body = h("div.pins-body"); let turn = 0, oldest;
@@ -442,8 +450,8 @@ function chatView(id) {
         if (more) body.append(button("Daha eskilere bak", () => threads(true), { kind: "small ghost wide" }));
       } catch (e) { if (mine === turn) fill(body, empty(null, "Konular açılamadı", e.message, button("Tekrar dene", () => threads(), { kind: "small" }))); }
     }
-    const show = t => t === "pins" ? pins() : threads();
-    const pop = popover(anchor, h("div.pins", null, segmented([["pins", "Sabitlenenler", "pin"], ["threads", "Konular", "messages-square"]], tab, show, "Liste"), body), { onclose: () => { turn++; } });
+    const show = t => { if (t === "media") { pop.close(); openGallery(); } else t === "pins" ? pins() : threads(); };
+    const pop = popover(anchor, h("div.pins", null, segmented([["pins", "Sabitlenenler", "pin"], ["threads", "Konular", "messages-square"], ["media", "Medya", "images"]], tab, show, "Liste"), body), { onclose: () => { turn++; } });
     show(tab);
   }
 
@@ -474,6 +482,7 @@ function chatView(id) {
   const inThread = t => t && panel?.kind === "thread";
   const offs = [
     on("chat:reply", ({ m, thread }) => m.channel_id === id && (inThread(thread) ? panel.box : box).setReply(m)),
+    on("chat:quote", ({ m, thread, text }) => m.channel_id === id && (inThread(thread) ? panel.box : box).quote(m, text)),
     on("chat:thread", ({ m, at }) => m.channel_id === id && openThread(m.id, at)),
     on("chat:unread", ({ m }) => m.channel_id === id && list.unreadFrom(m)),
     on("chat:jump", ({ id: mid, el }) => { if (!root.contains(el)) return goMessage(el.m.channel_id, mid, null); if (panel?.kind === "thread" && panel.el.contains(el) && panel.list.has(mid)) panel.list.jump(mid); else if (panel?.threadId !== mid) list.jump(mid); }),
@@ -481,9 +490,10 @@ function chatView(id) {
     on("ready", () => { paintHead(); paintStage(); if (c0.server_id) loadMembers(c0.server_id).catch(() => {}); list.resync(); if (panel?.list) panel.list.resync(); }),
     on("channel_update server_refresh server_update channels_order", () => paintHead()),
     on("user_update relation", d => { if (c0.kind === "dm" && (d.id || d.user?.id) === dmPeer(ch() || c0)?.id) paintHead(); }),
+    on("streak", () => { if (c0.kind === "dm") paintHead(); }),
     on("voice", d => { if (d.channel_id === id) { paintStage(); if (isDm) paintHead(); } }), on("voice:me", () => { paintStage(); if (isDm) paintHead(); }),
   ];
-  col.append(list.el, box.el); root.append(dropEl);
+  col.append(...[list.el, dock.el, box.el].filter(Boolean)); root.append(dropEl);
   paintHead(); paintStage(); restoreMembers();
   if (c0.server_id) loadMembers(c0.server_id).catch(() => {}); // sunucu adları ve rol renkleri
 
@@ -496,12 +506,13 @@ function chatView(id) {
     open(messageId) {
       list.release();
       const thread = wantThread; wantThread = null;
+      if (messageId && !thread && panel && getComputedStyle(panel.el).position === "absolute") closePanel(); // dar ekranda panel mesajın üstünü örter
       if (messageId) list.jump(thread || messageId); else if (!list.scroller.querySelector(".msg")) list.load();
       if (thread) openThread(thread, messageId !== thread ? messageId : undefined);
       else if (matchMedia("(hover: hover)").matches && !document.querySelector("dialog[open]")) box.focus();
     },
-    box,
-    destroy() { stopAudio(); offs.forEach(f => f()); document.removeEventListener("keydown", onkey); panel?.destroy(); list.destroy(); box.destroy(); stage?.destroy(); },
+    box, showChat() { stage?.shrink(); },
+    destroy() { stopAudio(); offs.forEach(f => f()); document.removeEventListener("keydown", onkey); panel?.destroy(); list.destroy(); box.destroy(); dock && dock.destroy(); stage?.destroy(); },
   };
 }
 
@@ -518,7 +529,7 @@ export const insertMention = id => current?.box.mention(id);
 
 registerView("channel", (el, route) => {
   if (current?.id !== route.channelId) { current?.destroy(); current = chatView(route.channelId); el.append(current.root); current.open(route.messageId); }
-  else { el.append(current.root); current.resume(); if (!reconnecting) current.open(route.messageId); }
+  else { el.append(current.root); current.resume(); if (!reconnecting) { current.showChat(); current.open(route.messageId); } }
   reconnecting = false;
   const view = current;
   // Kabuk her adres değişiminde temizler; aynı kanala dönülüyorsa görünüm hemen geri takılır

@@ -1,15 +1,16 @@
 // Bildirimlerin dışa dönük yüzü: ses, masaüstü bildirimi, uygulama içi balon, sekme başlığı ve simge sayacı.
-import { S, channel, channelName, isMuted, on, pref, relation } from "./store.js";
+import { S, channel, channelName, isMuted, levelOf, on, ownLevel, pref, relation, user } from "./store.js";
 import { oops, toast } from "./ui.js";
 import { plain } from "./format.js";
 import { goChannel } from "./router.js";
 import { play } from "./sfx.js";
 import { batch } from "./keyed.js";
 import { describe, openNotification } from "./views/inbox.js";
+import { pinged } from "./views/message.js";
 import { accept, wave } from "./views/profile.js";
 
 const away = () => document.hidden || !document.hasFocus();
-const viewing = id => !away() && S.route.name === "channel" && S.route.channelId === id;
+const viewing = id => !away() && S.route.name === "channel" && S.route.channelId === id && !document.querySelector(".voice-stage.expanded"); // büyütülmüş sahne sohbeti örter
 const quiet = () => S.me?.status === "dnd";
 
 /** Pencere arkadaysa masaüstü, öndeyse uygulama içi bildirim. */
@@ -28,22 +29,30 @@ function show({ title, body, who, tag, run, action, sound = "message" }) {
 const summary = m => m.content.includes(`${location.origin}/#/gonderi/`) ? "Seninle bir gönderi paylaştı" : m.content.startsWith("<sticker:") ? "Çıkartma gönderdi" : plain(m.content)
   || { voice: "Sesli mesaj", poll: "Anket başlattı", game: "Oyun başlattı", roll: "Zar attı" }[m.kind] || (m.attachments.length > 1 ? `${m.attachments.length} dosya gönderdi` : m.attachments[0]?.type.startsWith("image/") ? "Fotoğraf gönderdi" : "Dosya gönderdi");
 
+/** Özel sohbetin mesajları bildirilsin mi: sohbete özel "hepsi" genel ayarın önüne geçer. */
+const dmLoud = ch => pref("notifyDm") || ownLevel(ch.id) === "all";
 on("message", ({ message: m, server_id }) => {
-  // Sunuculardaki bahsetmeler "notification" olayıyla gelir; burada yalnızca özel sohbetler var.
-  if (server_id || m.author.id === S.me.id || m.kind === "system" || quiet() || !pref("notifyDm") || isMuted(m.channel_id) || viewing(m.channel_id) || relation(m.author.id) === "blocked") return;
-  const ch = channel(m.channel_id); if (!ch) return;
-  show({ title: ch.kind === "group" ? `${m.author.name}, ${channelName(ch)}` : m.author.name, body: summary(m), who: m.author, tag: `c${ch.id}`, run: () => goChannel(ch.id, m.id) });
+  const ch = channel(m.channel_id), level = ch && levelOf(ch);
+  if (!ch || level === "none" || m.author.id === S.me.id || m.kind === "system" || quiet() || viewing(ch.id) || relation(m.author.id) === "blocked") return;
+  // Sunuculardaki bahsetmeler "notification" olayıyla gelir; burada özel sohbetler ve "hepsi" seçilmiş kanallar var.
+  if (server_id ? level !== "all" || pinged(m) : !dmLoud(ch) || level === "mentions" && !pinged(m)) return;
+  show({ title: ch.kind === "dm" ? m.author.name : `${m.author.name}, ${server_id ? "#" : ""}${channelName(ch)}`, body: summary(m), who: m.author, tag: `c${ch.id}`, run: () => goChannel(ch.id, m.id) });
 });
+
+const fromPeer = t => ({ title: user(t.peer).name, who: user(t.peer), tag: `d${t.id}`, run: () => S.dms.has(t.channelId) && goChannel(t.channelId) });
+on("direct:offer", t => { if (!quiet() && !isMuted(t.channelId) && !viewing(t.channelId)) show({ ...fromPeer(t), body: `Sana doğrudan dosya göndermek istiyor: ${t.name}` }); });
+on("direct:done", t => { if (!quiet() && !viewing(t.channelId)) show({ ...fromPeer(t), body: t.out ? `${t.name} karşıya ulaştı` : `${t.name} geldi`, sound: "success" }); });
 
 on("notification", n => {
   const mention = n.kind === "mention" || n.kind === "reply", d = n.data, ch = channel(d.channel_id);
-  if (quiet() || isMuted(d.channel_id) || isMuted(d.server_id) || viewing(d.channel_id) && (!d.thread_id || document.querySelector(".thread-panel")) || (!away() && S.route.name === "inbox")) return;
-  if (mention ? !pref("notifyMention") || (ch && !ch.server_id && pref("notifyDm")) : ["friend_request", "friend_accept", "wave"].includes(n.kind) && !pref("notifyFriends")) return;
+  const own = n.kind === "reminder" || n.kind === "schedule_failed"; // kendi istediği haber, sessize alınmış sohbette de gelir
+  if (quiet() || !own && (ch ? levelOf(ch) === "none" : isMuted(d.channel_id) || isMuted(d.server_id)) || !own && viewing(d.channel_id) && (!d.thread_id || document.querySelector(".thread-panel")) || (!away() && S.route.name === "inbox")) return;
+  if (mention ? !pref("notifyMention") && !(ch?.server_id && levelOf(ch) === "all") || (ch && !ch.server_id && dmLoud(ch)) : ["friend_request", "friend_accept", "wave"].includes(n.kind) && !pref("notifyFriends")) return;
   if (n.kind === "post_like") return; // beğeniler yalnızca kutuda birikir
   if (n.kind === "game" && ch && !ch.server_id) return; // oyun mesajı zaten haber verdi
   const t = describe(n);
   const action = n.kind === "friend_request" ? { label: "Kabul et", run: () => accept(n.actor.id).catch(oops) } : n.kind === "wave" ? { label: "Sen de salla", run: () => wave(n.actor.id).catch(oops) } : null;
-  const close = show({ title: t.actor?.name || "SCORD", body: t.quote ? `${t.text}: ${t.quote}` : n.kind === "story_reaction" ? `${t.text} ${/^:/.test(d.reaction) ? "" : d.reaction}` : t.text, who: t.actor, tag: `n${n.id}`, run: () => openNotification(n), action, sound: mention ? "mention" : n.kind === "level" ? "success" : "message" });
+  const close = show({ title: t.actor?.name || { reminder: "Hatırlatıcı", schedule_failed: "Mesaj gönderilemedi" }[n.kind] || "SCORD", body: n.kind === "schedule_failed" ? `${d.reason} ${t.quote}` : n.kind === "reminder" ? t.quote || `${t.text[0].toLocaleUpperCase("tr")}${t.text.slice(1)}` : t.quote ? `${t.text}: ${t.quote}` : n.kind === "story_reaction" ? `${t.text} ${/^:/.test(d.reaction) ? "" : d.reaction}` : t.text, who: t.actor, tag: `n${n.id}`, run: () => openNotification(n), action, sound: mention || own ? "mention" : ["level", "badge"].includes(n.kind) ? "success" : "message" });
   if (n.kind === "friend_request" && close) requests.set(n.actor.id, close);
 });
 

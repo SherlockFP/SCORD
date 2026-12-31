@@ -46,12 +46,13 @@ const reducers = {
     d.me.settings = withPending(d.me.settings); S.me = d.me; putUser({ ...d.me, status: d.me.status === "invisible" ? "offline" : d.me.status });
     S.servers = new Map(d.servers.map(s => [s.id, s]));
     S.dms = new Map(d.dms.map(c => [c.id, c]));
+    S.streaks = new Map(d.streaks.map(s => [s.user_id, s]));
     S.relations = new Map(d.relations.map(r => [r.user.id, { kind: r.kind, since: r.since }]));
     d.relations.forEach(r => putUser(r.user));
     d.dms.forEach(c => c.members.forEach(putUser));
     S.voice = new Map(Object.entries(d.voice).map(([k, v]) => [+k, v]));
     S.voice.forEach(v => v.forEach(s => putUser(s.user)));
-    S.members.clear(); S.unseen = d.unseen; S.online = true; away = false; retry = missed = 0;
+    S.members.clear(); S.unseen = d.unseen; S.saved = new Set(d.saved); S.reminders = d.reminders; S.scheduled = d.scheduled; S.online = true; away = false; retry = missed = 0;
     clearInterval(pingTimer); pingTimer = setInterval(ping, 5000); ping();
   },
   pong(d) { missed = 0; S.ping = Math.round(performance.now() - d); },
@@ -74,6 +75,10 @@ const reducers = {
   relation(d) { putUser(d.user); if (d.kind) S.relations.set(d.user.id, { kind: d.kind, since: d.since }); else S.relations.delete(d.user.id); },
   notification(n) { if (n.kind !== "friend_request") S.unseen++; if (n.actor) putUser(n.actor); },
   seen() { S.unseen = 0; },
+  streak(s) { S.streaks.set(s.user_id, s); },
+  saved(d) { S.saved[d.saved ? "add" : "delete"](d.message_id); },
+  reminders(list) { S.reminders = list; },
+  scheduled(list) { S.scheduled = list; },
   server_add(s) { S.servers.set(s.id, s); },
   server_refresh(s) { S.servers.set(s.id, s); },
   server_update(d) { const s = S.servers.get(d.id); if (s) Object.assign(s, d); },

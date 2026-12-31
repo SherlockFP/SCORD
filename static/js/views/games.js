@@ -2,9 +2,11 @@
 import * as api from "../api.js";
 import { S, channel, dmPeer, display, serverOf, user } from "../store.js";
 import { loadMembers } from "../socket.js";
-import { add, avatar, busy, button, fill, h, icon, modal, oops } from "../ui.js";
+import { add, avatar, busy, button, field, fill, h, icon, modal, oops, segmented, select } from "../ui.js";
 import { confetti } from "../art.js";
-import { goChannel } from "../router.js";
+import { go, goChannel } from "../router.js";
+import { fold } from "../emoji.js";
+import { PARTY, partyCard } from "./party.js";
 
 const GAMES = { xox: ["XOX", "Üçünü yan yana getir"], connect4: ["Dörtle", "Dört taşı hizala"], rps: ["Taş, kağıt, makas", "Üç eli alan kazanır"] };
 const HANDS = { tas: ["Taş", "hand-fist"], kagit: ["Kağıt", "hand"], makas: ["Makas", "scissors"] };
@@ -24,6 +26,7 @@ function winLine(line, w, hgt, live, side) {
 }
 
 export function gameCard(m) {
+  if (PARTY[m.meta.game]) return partyCard(m);
   const g = m.meta, old = seen.get(m.id), sid = channel(m.channel_id)?.server_id, mine = g.players.indexOf(S.me.id);
   seen.set(m.id, structuredClone(g));
   if (seen.size > 300) seen.delete(seen.keys().next().value);
@@ -95,11 +98,13 @@ function rps(m, g, old, { myTurn, mine, move, name }) {
     g.state === "playing" && mine < 0 && !result && h("div.rps-hands", { "aria-hidden": "true" }, [0, 1].map(i => h("span.rps-hand", { class: `p${i}` }, icon(g.chosen[i] ? "check" : "circle-help", 28)))));
 }
 
-/** Oyun ve rakip seçtirir. Özel sohbette rakip bellidir. */
-export function startGameModal(channelId, opponentId) {
+const CHOICES = { ...PARTY, ...GAMES, kelime: ["Günün kelimesi", "Tek başına, günde bir kez"] };
+/** Oyun ve rakip seçtirir. Özel sohbette rakip bellidir. want: "/oyun çiz" gibi yazılan ad. */
+export function startGameModal(channelId, opponentId, want = "") {
   const ch = channel(channelId); if (!ch) return;
   const s = serverOf(ch);
-  let game = "xox", opponent = opponentId || (ch.kind === "dm" ? dmPeer(ch).id : null), people = null;
+  const wanted = fold(want.trim()), named = wanted && Object.keys(CHOICES).find(k => fold(CHOICES[k][0]).startsWith(wanted) || fold(CHOICES[k][0]).includes(` ${wanted}`));
+  let game = opponentId ? "xox" : named || "ciz", rounds = 2, category = "", opponent = opponentId || (ch.kind === "dm" ? dmPeer(ch).id : null), people = null;
   const list = h("div.sel-list.opponents", { role: "radiogroup", "aria-label": "Rakip" });
   const search = h("input.input", { type: "search", placeholder: "Rakip ara", "aria-label": "Rakip ara", oninput: () => draw() });
   const option = (id, face, title, text) => h("label.opponent", null, h("input", { type: "radio", name: "rakip", checked: opponent === id, onchange: () => { opponent = id; } }), face, h("span.grow", null, h("b.ellipsis", null, title), h("small.ellipsis", null, text)), icon("check", 17));
@@ -109,9 +114,19 @@ export function startGameModal(channelId, opponentId) {
     search.hidden = (people?.length || 0) < 7;
     fill(list, !q && option(null, h("span.game-seat", null, icon("users", 17)), "Herkese açık", "Kanaldan ilk katılan rakibin olur"), found.map(u => option(u.id, avatar(u, 34, { status: true }), display(u, s?.id).name, `@${u.username}`)), q && !found.length && h("p.muted.sel-none", null, "Kimse bulunamadı."));
   }
-  const cards = h("div.game-cards", { role: "radiogroup", "aria-label": "Oyun" }, Object.entries(GAMES).map(([k, [title, text]]) => h("label.game-choice", null, h("input", { type: "radio", name: "oyun", checked: k === game, onchange: () => { game = k; } }), h("span.game-thumb", { class: k, "aria-hidden": "true" }, thumb(k)), h("b", null, title), h("small", null, text))));
-  modal({ title: "Oyun başlat", body: [cards, ch.kind === "dm" ? h("p", null, `Rakibin: ${user(opponent).name}`) : [h("h3", null, "Rakip"), search, list]],
-    actions: [{ label: "Vazgeç" }, { label: "Oyunu başlat", kind: "primary", icon: "swords", run: async () => { await api.post(`/channels/${channelId}/games`, { game, opponent }); } }] });
+  const cards = h("div.game-cards", { role: "radiogroup", "aria-label": "Oyun" }, Object.entries(opponentId ? GAMES : CHOICES).map(([k, [title, text]]) => h("label.game-choice", null, h("input", { type: "radio", name: "oyun", checked: k === game, onchange: () => { game = k; drawExtra(); } }), h("span.game-thumb", { class: k, "aria-hidden": "true" }, thumb(k)), h("b", null, title), h("small", null, text))));
+  const extra = h("div.col");
+  const categories = select([["", "Karışık"]], "", v => { category = v; });
+  api.get("/party/categories").then(list => add(categories, list.map(c => h("option", { value: c }, c)))).catch(console.error); // karışık yine oynanır
+  function drawExtra() {
+    if (game === "kelime") return fill(extra, h("p.muted", null, "Kendi sayfasında açılır. Bitirince sonucunu istediğin sohbette paylaşabilirsin."));
+    if (PARTY[game]) return fill(extra, game === "ciz" ? h("div.field", null, h("span.field-label", null, "Tur sayısı"), segmented([[1, "1"], [2, "2"], [3, "3"], [4, "4"]], rounds, v => { rounds = v; }, "Tur sayısı"), h("small", null, "Her turda herkes bir kez çizer.")) : field("Kategori", categories),
+      h("p.muted", null, `Kanala bir davet kartı düşer. ${game === "ciz" ? "2-10 kişiyle oynanır" : "En çok 30 kişi katılır, tek başına da oynanır"}. Herkes gelince sen başlatırsın.`));
+    fill(extra, ch.kind === "dm" ? h("p", null, `Rakibin: ${user(opponent).name}`) : [h("h3", null, "Rakip"), search, list]);
+  }
+  drawExtra();
+  modal({ title: "Oyun başlat", body: [cards, extra],
+    actions: [{ label: "Vazgeç" }, { label: "Oyunu başlat", kind: "primary", icon: "swords", run: () => game === "kelime" ? go("kelime") : PARTY[game] ? api.post(`/channels/${channelId}/party`, { game, rounds, category: game === "bilgi" ? category : null }) : api.post(`/channels/${channelId}/games`, { game, opponent }) }] });
   if (ch.kind === "dm") return;
   draw();
   const others = list => { people = list.filter(u => u.id !== S.me.id); draw(); };
@@ -120,6 +135,8 @@ export function startGameModal(channelId, opponentId) {
   loadMembers(s.id).then(map => others([...map.values()].filter(visible).map(m => m.user))).catch(oops);
 }
 function thumb(kind) {
+  if (PARTY[kind]) return icon(PARTY[kind][2], 34);
+  if (kind === "kelime") return [2, 0, 1, 1, 2, 0, 2, 2, 2].map(x => h("i", { class: ["none", "near", "hit"][x] }));
   if (kind === "xox") return [cross(), ring(), ring(), null, cross(), null, ring(), null, cross()].map(x => h("i", null, x));
   if (kind === "connect4") return [null, null, 0, null, 0, 1, 1, null, 0, 1, 0, 1].map(x => h("i", { class: x === null ? "" : `p${x}` }));
   return Object.values(HANDS).map(([, ic]) => icon(ic, 24));

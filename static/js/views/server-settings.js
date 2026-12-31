@@ -6,6 +6,8 @@ import { add, avatar, busy, button, confirmBox, copy, dayOf, empty, field, fill,
 import { scene } from "../art.js";
 import { serverCard } from "./discover.js";
 import { channelSettings, createChannelModal, createServerFlow, dropFiles, imagePick, inviteModal, loadError, uploadImage } from "./server-modals.js";
+import { automod } from "./automod.js";
+import { rolePanelModal } from "./role-panel.js";
 export { channelSettings, createChannelModal, createServerFlow, inviteModal };
 
 const num = n => n.toLocaleString("tr-TR");
@@ -22,6 +24,7 @@ const SECTIONS = [
   ["uyeler", "Üyeler", "users", s => s.perms & PEOPLE, people],
   ["emojiler", "Emojiler", "smile", s => s.perms & PERM.MANAGE_SERVER, emojis],
   ["yasaklar", "Yasaklar", "ban", s => s.perms & PERM.BAN, ctx => { bans(ctx); ctx.on("member_remove", () => bans(ctx)); }],
+  ["koruma", "Otomatik koruma", "shield-check", s => s.perms & PERM.MANAGE_SERVER, automod],
   ["kayitlar", "Denetim kaydı", "scroll-text", s => s.perms & PERM.MANAGE_SERVER, auditLog],
   ["istatistik", "İstatistikler", "chart-column", () => true, stats],
   ["tehlike", "Sahiplik ve silme", "triangle-alert", s => s.owner_id === S.me.id, danger],
@@ -76,7 +79,7 @@ export function openServerSettings(id, section) {
 }
 
 /** Taslak: read() sunucudaki hali, save(farklar) kaydeder, redraw(taslak) alanları baştan çizer. */
-function draftOf(ctx, read, save, redraw) {
+export function draftOf(ctx, read, save, redraw) {
   let base = read(), draft = structuredClone(base);
   const diff = () => Object.fromEntries(Object.entries(draft).filter(([k, v]) => !same(v, base[k])));
   const sync = () => ctx.setDirty(Object.keys(diff()).length ? form : null);
@@ -162,7 +165,7 @@ function roles(ctx) {
     const r = await api.post(`/servers/${ctx.id}/roles`, { name: "Yeni rol", color: "", perms: 0, hoist: false });
     if (!ctx.server.roles.some(x => x.id === r.id)) { picked = r.id; form = null; return; } // server_update gelince açılır
     pick(r.id);
-  }), { icon: "plus", kind: "wide" }), h("p.muted", null, "Üstteki rol alttakileri yönetir. Sürükleyerek ya da oklarla sırala."), list), editor);
+  }), { icon: "plus", kind: "wide" }), button("Rol seçme paneli", () => { if (!ctx.blocked()) rolePanelModal(ctx.id); }, { icon: "list-checks", kind: "wide", "data-tip": "Üyeler rollerini bir mesajdan kendileri alsın" }), h("p.muted", null, "Üstteki rol alttakileri yönetir. Sürükleyerek ya da oklarla sırala."), list), editor);
   add(ctx.el, wrap);
   const all = () => order ? order.map(id => ctx.server.roles.find(r => r.id === id)).filter(Boolean) : ctx.server.roles.filter(r => !r.is_default);
   const editable = r => r.position < myRank(ctx.server);
@@ -419,7 +422,7 @@ async function bans(ctx) {
 }
 
 // ── Denetim kaydı ──
-const AUDIT_ICONS = [[/yasağı/i, "shield-check"], [/yasakla/i, "ban"], [/attı|çıkardı/i, "user-minus"], [/sustur|mikrofon|sesini/i, "timer"], [/rol/i, "shield"], [/kanal/i, "hash"], [/emoji/i, "smile"], [/etkinli/i, "calendar"], [/davet/i, "link"], [/mesaj/i, "trash-2"], [/sahip/i, "crown"], [/takma/i, "pencil"]];
+const AUDIT_ICONS = [[/otomatik koruma/i, "shield-check"], [/rol panel/i, "list-checks"], [/yasağı/i, "shield-check"], [/yasakla/i, "ban"], [/attı|çıkardı/i, "user-minus"], [/sustur|mikrofon|sesini/i, "timer"], [/rol/i, "shield"], [/kanal/i, "hash"], [/emoji/i, "smile"], [/etkinli/i, "calendar"], [/davet/i, "link"], [/mesaj/i, "trash-2"], [/sahip/i, "crown"], [/takma/i, "pencil"]];
 function auditLog(ctx) {
   const list = h("div.audit"), foot = h("div.audit-foot"), el = ctx.el;
   let before, day;

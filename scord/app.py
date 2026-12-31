@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
-from . import auth, community, db, dms, games, legacy, media, messages, servers, social, voice, ws
+from . import (auth, automod, community, daily, db, dms, gallery, games, legacy, media, messages, p2p, party, progress, role_panels, saved, scheduled, servers, social, storage, voice, ws)
 from .core import same_origin
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
@@ -21,9 +21,11 @@ ROOT = Path(__file__).parent.parent
 async def lifespan(_):
     db.connect()
     legacy.import_rooms()
-    ticker = asyncio.create_task(community.ticker())
+    party.recover()
+    tasks = [asyncio.create_task(job()) for job in (community.ticker, scheduled.ticker, storage.sweeper)]
     yield
-    ticker.cancel()
+    for task in tasks:
+        task.cancel()
 
 
 app = FastAPI(title="SCORD", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -86,7 +88,7 @@ async def not_text(_, exc):  # tek kalmış UTF-16 yarısı (\ud800) ne kaydedil
     return JSONResponse({"detail": "Metinde geçersiz bir karakter var."}, 422)
 
 
-for module in (auth, servers, messages, dms, social, community, games, media, voice, ws):
+for module in (auth, servers, messages, dms, social, community, automod, progress, role_panels, games, party, daily, media, voice, ws, saved, scheduled, gallery, storage):
     app.include_router(module.api)
 
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")

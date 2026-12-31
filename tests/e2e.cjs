@@ -32,7 +32,7 @@ const step = async (name, fn) => { await fn(); console.log("✓", name); };
   const say = async (p, text) => { await p.fill(".composer textarea", text); await p.press(".composer textarea", "Enter"); };
 
   let ayse = await person("ayse"), berk = await person("berk");
-  let dm, sid;
+  let dm, sid, text;
   await step("kayıt", async () => { await register(ayse, "ayse", "Ayşe Yılmaz"); });
   await step("arkadaş bağlantısıyla kayıt olup istek gönderme", async () => {
     await register(berk, "berk", "Berk Aksoy", "/u/ayse");
@@ -65,7 +65,7 @@ const step = async (name, fn) => { await fn(); console.log("✓", name); };
     const s = await ayse.api("POST", "/servers", { name: "Gece Ekibi", template: "oyun" }); sid = s.id;
     await berk.goto(`${URL}/i/${s.invite}`); await berk.locator("main button", { hasText: "Daveti kabul et" }).click();
     await berk.waitForSelector(".composer textarea");
-    const ch = s.channels.find(c => c.kind === "text" && !c.send_roles.length).id;
+    const ch = text = s.channels.find(c => c.kind === "text" && !c.send_roles.length).id;
     for (const p of [ayse, berk]) { await p.goto(`${URL}/#/k/${ch}`); await p.waitForSelector(".composer textarea"); }
     await say(ayse, "Herkese merhaba, burası yeni evimiz."); await say(berk, "Efsane olmuş 🔥");
     await ayse.locator(".msg", { hasText: "Efsane" }).waitFor();
@@ -74,6 +74,15 @@ const step = async (name, fn) => { await fn(); console.log("✓", name); };
     await berk.api("POST", `/messages/${g.id}/join`);
     for (const [p, move] of [[ayse, 0], [berk, 4], [ayse, 1], [berk, 5], [ayse, 2]]) await p.api("POST", `/messages/${g.id}/move`, { move });
     await ayse.waitForTimeout(800); await ayse.shot("sunucu");
+  });
+  await step("kaydetme, zamanlama, hatırlatma ve medya", async () => {
+    await ayse.locator(".msg", { hasText: "Efsane" }).hover(); await ayse.locator(".msg-tools").getByLabel("Kaydet", { exact: true }).click();
+    await ayse.fill(".composer textarea", "Sonra gidecek"); await ayse.locator(".composer .send").click({ button: "right" }); await ayse.locator(".menu button", { hasText: "Yarın 09:00" }).click();
+    await ayse.locator(".sched-bar:visible").click(); await ayse.locator(".kept-card", { hasText: "Sonra gidecek" }).locator("button", { hasText: "Şimdi gönder" }).click();
+    await berk.locator(".msg", { hasText: "Sonra gidecek" }).waitFor();
+    await ayse.goto(`${URL}/#/kaydedilenler`); await ayse.locator(".kept-card", { hasText: "Efsane" }).waitFor(); await ayse.shot("kaydedilenler");
+    await ayse.locator(".kept-card button", { hasText: "Mesaja git" }).click(); await ayse.locator(".msg.flash", { hasText: "Efsane" }).waitFor();
+    await ayse.getByLabel("Medya", { exact: true }).click(); await ayse.locator(".media-panel .empty").waitFor(); await ayse.locator(".media-panel").getByLabel("Kapat").click();
   });
   await step("ses iki yönde akar", async () => {
     for (const p of [ayse, berk]) await p.locator(".side-link", { has: p.locator('use[href="#i-volume-2"]') }).first().click();
@@ -85,7 +94,46 @@ const step = async (name, fn) => { await fn(); console.log("✓", name); };
       console.log("  ", JSON.stringify(st));
     }
     await ayse.shot("ses");
+    await ayse.locator('.vc[aria-label="Çizim tahtası"]').click(); await berk.locator(".toast", { hasText: "çizim tahtasını açtı" }).locator("button", { hasText: "Katıl" }).click();
+    const r = await ayse.locator(".bd-paper").boundingBox(); await ayse.mouse.move(r.x + 60, r.y + 60); await ayse.mouse.down(); await ayse.mouse.move(r.x + 220, r.y + 140, { steps: 12 }); await ayse.mouse.up();
+    await berk.waitForFunction(async () => (await import("/static/js/voice/board.js")).board.digest().startsWith("0:1:")); await ayse.shot("tahta");
+    const q = await berk.locator(".bd-paper").boundingBox(), ink = p => p.evaluate(() => { const c = document.querySelector(".bd-canvas"); return c.getContext("2d").getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v); });
+    await berk.mouse.move(q.x + 60, q.y + 60); await berk.mouse.down(); await berk.mouse.move(q.x + 160, q.y + 90, { steps: 8 }); await berk.waitForTimeout(150); // çizerken temizlenirse karşıda yarım çizgi kalmaz
+    await ayse.locator(".bd-bar").getByLabel("Diğer").click(); await ayse.locator(".menu button", { hasText: "Tahtayı temizle" }).click(); await ayse.locator("dialog button", { hasText: "Temizle" }).click(); await berk.locator(".toast", { hasText: "tahtayı temizledi" }).waitFor();
+    await berk.mouse.up(); await ayse.waitForTimeout(300); assert.equal(await ink(ayse), false);
     for (const p of [ayse, berk]) await p.evaluate(async () => (await import("/static/js/views/voice.js")).leaveVoice());
+  });
+  await step("Çiz Bakalım: çizgi karşıda belirir, doğru tahmin turu bitirir", async () => {
+    const pixels = p => p.evaluate(() => { const c = document.querySelector(".paint"); return c.getContext("2d").getImageData(0, 0, c.width, c.height).data.reduce((s, v) => (s * 31 + v) | 0, 7); });
+    await ayse.api("POST", `/channels/${text}/party`, { game: "ciz", rounds: 1 });
+    for (const p of [ayse, berk]) await p.goto(`${URL}/#/k/${text}`);
+    await berk.locator(".party-card").getByRole("button", { name: "Katıl" }).click(); await ayse.locator(".party-card").getByRole("button", { name: "Başlat" }).click();
+    const pick = ayse.locator(".party-choices button").first(); const word = await pick.innerText({ timeout: 12000 }); await pick.click(); await ayse.locator(".paint.on").waitFor();
+    const r = await ayse.locator(".paint").boundingBox(), blank = await pixels(berk); await ayse.mouse.move(r.x + 80, r.y + 80); await ayse.mouse.down(); await ayse.mouse.move(r.x + 260, r.y + 200, { steps: 12 }); await ayse.mouse.up(); await ayse.waitForTimeout(600);
+    assert.notEqual(await pixels(berk), blank); assert.equal(await pixels(berk), await pixels(ayse)); await ayse.shot("ciz-bakalim");
+    await berk.fill(".party-guess input", word); await berk.press(".party-guess input", "Enter"); await ayse.locator(".party-answer", { hasText: word }).waitFor();
+    for (const p of [ayse, berk]) { await p.keyboard.press("Escape"); await p.locator(".party").waitFor({ state: "detached" }); }
+  });
+  await step("günün kelimesi, rozetler, rol paneli ve otomatik koruma", async () => {
+    await ayse.goto(`${URL}/#/kelime`); await ayse.locator(".word-board").waitFor(); await ayse.keyboard.type("kalem"); await ayse.keyboard.press("Enter");
+    await ayse.waitForFunction(() => document.querySelectorAll(".word-row:first-child .word-tile:is(.hit, .near, .none)").length === 5); await ayse.shot("gunun-kelimesi");
+    await ayse.evaluate(async () => (await import("/static/js/views/profile.js")).fullProfile((await import("/static/js/store.js")).S.me.id, "rozetler")); await ayse.locator(".bdg:not(.locked)", { hasText: "Kurucu" }).waitFor(); await ayse.shot("rozetler"); await ayse.keyboard.press("Escape");
+    const role = await ayse.api("POST", `/servers/${sid}/roles`, { name: "Valorant", color: "#fb7185", perms: 0, hoist: false });
+    await ayse.api("POST", `/channels/${text}/role-panels`, { title: "Ne oynuyorsun?", multi: true, options: [{ role_id: role.id }] });
+    await berk.locator(".role-opt", { hasText: "Valorant" }).click(); await berk.locator('.role-opt[aria-checked="true"]').waitFor();
+    const rules = { words: ["reklam*"], links: false, domains: [], invites: false, burst: 0, mentions: 0, timeout: 0 }; await ayse.api("PUT", `/servers/${sid}/automod`, rules);
+    await say(berk, "Bedava REKLAMLAR burada"); await berk.locator(".msg-failed", { hasText: "yasaklı" }).waitFor(); await ayse.api("PUT", `/servers/${sid}/automod`, { ...rules, words: [] });
+    errors.splice(0, errors.length, ...errors.filter(e => !/^berk:.*403/.test(e)));
+  });
+  await step("dosya sunucuya uğramadan karşıya iner", async () => {
+    for (const p of [ayse, berk]) { await p.goto(`${URL}/#/k/${dm}`); await p.waitForSelector(".composer textarea"); }
+    await berk.evaluate(() => { delete window.showSaveFilePicker; }); // kayıt penceresi yerine indirme
+    const bytes = require("node:crypto").randomBytes(30 << 20), file = path.join(data, "buyuk.bin"); fs.writeFileSync(file, bytes);
+    await ayse.locator(".composer .plus").click();
+    const [chooser] = await Promise.all([ayse.waitForEvent("filechooser"), ayse.locator(".menu button", { hasText: "Dosya yükle" }).click()]); await chooser.setFiles(file);
+    await ayse.locator("dialog button", { hasText: "Doğrudan gönder" }).click();
+    const [down] = await Promise.all([berk.waitForEvent("download", { timeout: 30000 }), berk.locator(".dt button", { hasText: "Kabul et" }).click()]);
+    assert.ok(fs.readFileSync(await down.path()).equals(bytes)); await ayse.locator('.dt[data-state="done"]').waitFor(); await berk.shot("dogrudan");
   });
   await step("yetkisiz kişi hiçbir şey göremez", async () => {
     const can = await person("can"); await register(can, "can.demir", "Can Demir");

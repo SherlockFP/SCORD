@@ -12,9 +12,11 @@ import "./views/home.js";
 import "./views/friends.js";
 import "./views/feed.js";
 import "./views/inbox.js";
+import "./views/saved.js";
 import "./views/discover.js";
 import "./views/events.js";
 import "./views/leaderboard.js";
+import "./views/word.js";
 
 const app = $("#app");
 let shell = null;

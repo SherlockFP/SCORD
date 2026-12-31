@@ -52,6 +52,7 @@
 .vc-talk { padding: 0 16px; touch-action: none; user-select: none; } .vc-talk.down { background: var(--ok); color: var(--on-ok); }
 .vc-leave { width: 58px; background: var(--danger); color: var(--on-danger); } .vc-leave:hover { background: color-mix(in oklab, var(--danger), white 14%); }
 .vs-narrow { display: none; }
+@container stage (max-width: 720px) { .vs-sep { display: none; } .vs-bar { gap: 5px; } }
 @container stage (max-width: 620px) { .vs-wide, .vs-sep { display: none; } .vs-narrow { display: inline-flex; } .vs-bar { gap: 6px; } .vc-leave { width: 48px; } }
 
 .soundboard { width: min(380px, 100vw - 18px); padding: 16px; } .sound-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; margin-top: 12px; } .sfx { display: grid; justify-items: center; align-content: center; gap: 6px; height: 68px; border-radius: 12px; background: var(--bg-raise); font-size: 12.5px; font-weight: 550; color: var(--text-2); } .sfx:hover { background: color-mix(in oklab, var(--bg-raise), var(--text) 9%); color: var(--text); } .sfx .icon { color: var(--accent-text); }

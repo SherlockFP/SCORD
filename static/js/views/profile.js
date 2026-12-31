@@ -12,6 +12,8 @@ import { openSettings, statusModal } from "./settings.js";
 import { V, joinVoice, setUserVolume, startCall } from "./voice.js";
 import { birthdayModal, openDM, startDM } from "./friends.js";
 import { postFeed } from "./feed.js";
+import { badgePage, badgeStrip } from "../badges.js";
+import { streakHint, streakOf } from "../streaks.js";
 
 const date = (ms, year = true) => new Date(ms).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: year ? "numeric" : undefined });
 export const birthdayText = md => date(new Date(`2000-${md}T12:00`), false);
@@ -118,8 +120,14 @@ export function profileCard(id, { close = () => {}, full = false, onsize = () =>
     offs.push(save);
     return h("div.pf-sec", null, h("h3", null, "Notun", state), input);
   };
+  const streak = h("div.pf-sec");
+  const drawStreak = () => {
+    const s = streakOf(id), n = s?.count > 1;
+    fill(streak, s && (n || s.done) && h("p.pf-line", null, h("span.streak", { class: s.ending ? "ending" : s.done ? "done" : "" }, icon(s.ending ? "hourglass" : "flame", 16)), n ? `${s.count} günlük seri. ${streakHint(id, s)}${s.best > s.count ? ` En uzunu ${s.best} gün.` : ""}` : "Bugün ikiniz de yazdınız. Yarın da yazışırsanız seri başlar."));
+  };
   const about = () => [
-    p.bio && h("div.pf-bio", null, format(p.bio)), live, roles,
+    badgeStrip(p.badges || [], () => full ? body.querySelector('[data-value="rozetler"]').click() : leave(() => fullProfile(id, "rozetler"))()),
+    p.bio && h("div.pf-bio", null, format(p.bio)), live, streak, roles,
     h("div.pf-sec", null, full && h("h3", null, "Bilgiler"),
       p.birthday && h("p.pf-line", null, icon("cake", 15), `Doğum günü ${birthdayText(p.birthday)}`, !self && isToday(p.birthday) && button("Kutla", leave(() => birthdayModal(p, 0)), { kind: "small" })),
       h("p.pf-line", null, icon("user-round", 15), `${date(p.created_at)} tarihinden beri SCORD'da`)),
@@ -148,11 +156,11 @@ export function profileCard(id, { close = () => {}, full = false, onsize = () =>
     let posts;
     const show = tab => {
       posts?.destroy(); posts = null;
-      if (tab === "gonderiler") { posts = postFeed({ user: id, empty: self ? "Henüz bir şey paylaşmadın." : `${p.name} henüz bir şey paylaşmadı.` }); fill(pane, posts.el); } else fill(pane, tab === "ortak" ? mutual() : about());
+      if (tab === "gonderiler") { posts = postFeed({ user: id, empty: self ? "Henüz bir şey paylaşmadın." : `${p.name} henüz bir şey paylaşmadı.` }); fill(pane, posts.el); } else fill(pane, tab === "ortak" ? mutual() : tab === "rozetler" ? badgePage(p, self) : about());
       drawTop(); drawRoles();
     };
     offs.push(() => posts?.destroy());
-    fill(body, segmented([["hakkinda", "Hakkında"], ["gonderiler", p.posts ? `Gönderiler (${p.posts})` : "Gönderiler"], !self && ["ortak", "Ortak"]].filter(Boolean), full, show, "Profil bölümleri"), pane);
+    fill(body, segmented([["hakkinda", "Hakkında"], ["gonderiler", p.posts ? `Gönderiler (${p.posts})` : "Gönderiler"], ["rozetler", p.badges?.length ? `Rozetler (${p.badges.length})` : "Rozetler"], !self && ["ortak", "Ortak"]].filter(Boolean), full, show, "Profil bölümleri"), pane);
     show(full);
   };
   const friend = h("span.pf-friend");
@@ -167,9 +175,10 @@ export function profileCard(id, { close = () => {}, full = false, onsize = () =>
     onsize();
   };
   offs.push(on("user_update", u => { if (u.id === id) { Object.assign(p, u); drawTop(); } }),
-    on("relation", d => { if (d.user.id === id) { drawTop(); drawTools(); drawFriend(); const send = el.querySelector(".pf-send"); if (send) send.hidden = d.kind === "blocked"; } }),
+    on("relation", d => { if (d.user.id === id) { drawTop(); drawTools(); drawFriend(); drawStreak(); const send = el.querySelector(".pf-send"); if (send) send.hidden = d.kind === "blocked"; } }),
     on("member_update server_update server_refresh", d => { if ((d.server_id || d.id) === sid && loaded) { drawTop(); drawRoles(); } }));
-  drawTop(); drawTools(); drawFriend(); load();
+  offs.push(on("streak", drawStreak));
+  drawTop(); drawTools(); drawFriend(); drawStreak(); load();
   const el = h("div.pf", { class: full ? "full" : "", onclick: e => { const t = e.target.closest("[data-profile]"); if (t) { close(); openProfile(+t.dataset.profile); } } }, cover, h("div.pf-top", null, face, tools), head, body);
   return { el, destroy: () => offs.forEach(f => f()) };
 }
@@ -203,7 +212,7 @@ function outranks(sid, uid) {
   return !!s && !!m && uid !== S.me.id && rankOf(s, S.me.id, s.my_roles) > rankOf(s, uid, m.roles);
 }
 const canRole = (sid, uid) => can(sid, PERM.MANAGE_ROLES) && (uid === S.me.id || outranks(sid, uid)) && assignable(sid).length > 0;
-const assignable = sid => { const s = S.servers.get(sid), top = rankOf(s, S.me.id, s.my_roles); return s.roles.filter(r => !r.is_default && r.position < top); };
+export const assignable = sid => { const s = S.servers.get(sid), top = rankOf(s, S.me.id, s.my_roles); return s.roles.filter(r => !r.is_default && r.position < top); };
 
 function rolesMenu(anchor, sid, uid) {
   const s = S.servers.get(sid);

@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 
-from . import community, core, db, hub, social, views
+from . import automod, community, core, db, hub, progress, social, storage, views
 from .core import ATTACH, MANAGE_MESSAGES, MENTION_ALL, SEND, Me, fail, limit, new_id, now, text
 from .ws import on
 
@@ -35,8 +35,8 @@ def viewers(ch) -> set[int]:
           WHERE m.server_id=?1""", ch["server_id"], ch["view_roles"], core.ADMIN)}
 
 
-def gate(channel_id: int, uid: int):
-    """Kanala yeni bir şey yazabilir mi: yetki, hız sınırı ve yavaş mod. (kanal, yetkiler)"""
+def gate(channel_id: int, uid: int, content=""):
+    """Kanala yeni bir şey yazabilir mi: yetki, hız sınırı, yavaş mod ve otomatik koruma. (kanal, yetkiler)"""
     ch, p = core.channel(channel_id, uid, SEND)
     if ch["slowmode"] and not p & MANAGE_MESSAGES:
         since = now() - ch["slowmode"] * 1000
@@ -45,6 +45,7 @@ def gate(channel_id: int, uid: int):
         if last:
             fail(429, f"Yavaş mod açık. {max(1, (core.id_time(last) - since + 999) // 1000)} saniye sonra yazabilirsin.")
     limit(f"msg:{uid}", 10, 8)
+    automod.check(ch, uid, p, content)
     return ch, p
 
 
@@ -140,6 +141,8 @@ def create(ch, author_id, content, kind="text", meta=None, attachments=(), reply
             social.notify(uid, pinged[uid], author_id, data)
     if personal and ch["server_id"]:
         community.award_xp(ch["server_id"], author_id, ch)
+    if personal:
+        progress.on_message(ch, author_id)
     return msg
 
 
@@ -232,7 +235,7 @@ async def send(channel_id: int, body: NewMessage, me: Me):
     key = f"{me['id']}:{channel_id}:{body.nonce}"
     if body.nonce and (saved := db.one("SELECT m.* FROM sent s JOIN messages m ON m.id=s.message_id WHERE s.key=?", key)):
         return views.message(saved)  # yanıtı yolda kaybolan isteğin tekrarı
-    ch, p = gate(channel_id, me["id"])
+    ch, p = gate(channel_id, me["id"], content)
     if body.attachments and not p & ATTACH:
         fail(403, "Bu kanalda dosya gönderme yetkin yok.")
     files = _attachments(body.attachments, me["id"], ("audio/",) if body.voice else ("",))
@@ -249,13 +252,14 @@ class Edit(BaseModel):
 
 @api.patch("/messages/{message_id}")
 async def edit(message_id: int, body: Edit, me: Me):
-    m, ch, _ = find(message_id, me["id"], act=True)
+    m, ch, p = find(message_id, me["id"], act=True)
     if m["author_id"] != me["id"] or m["kind"] != "text":
         fail(403, "Yalnızca kendi yazdığın mesajları düzenleyebilirsin.")
     limit(f"edit:{me['id']}", 20, 30)
     content = text(body.content, 4000, "Mesaj", required=m["attachments"] == "[]")
     if content == m["content"]:
         return views.message(m)
+    automod.check(ch, me["id"], p, content, fresh=False)
     with db.tx():
         db.insert("message_edits", message_id=m["id"], content=m["content"], at=m["edited_at"] or core.id_time(m["id"]))
         db.update("messages", m["id"], content=content, edited_at=now())
@@ -273,6 +277,7 @@ async def delete(message_id: int, me: Me):
     m, ch, p = find(message_id, me["id"])
     if not p & MANAGE_MESSAGES and (m["author_id"] != me["id"] or m["kind"] == "system"):
         fail(403, "Bu mesajı silme yetkin yok.")
+    files = [r[0] for r in db.rows("SELECT attachments FROM messages WHERE (id=?1 OR thread_id=?1) AND attachments<>'[]'", m["id"])]
     with db.tx():
         db.run("DELETE FROM messages WHERE id=?1 OR thread_id=?1", m["id"])
         if not m["thread_id"]:  # silinen son mesaj kanalı sonsuza dek okunmamış göstermesin
@@ -287,6 +292,7 @@ async def delete(message_id: int, me: Me):
              "last_message_id": db.val("SELECT last_message_id FROM channels WHERE id=?", ch["id"])})
     for r in left:
         hub.push([r["user_id"]], "mention", {"channel_id": ch["id"], "mentions": r["mentions"]})
+    storage.release(*files)
     return {"ok": True}
 
 
@@ -297,15 +303,22 @@ def _push_reactions(ch, message_id: int):
     return {"reactions": reactions}
 
 
+def valid_emoji(emoji: str, uid: int) -> bool:
+    """Unicode emoji ya da kişinin üye olduğu bir sunucunun emojisi."""
+    custom = _CUSTOM_EMOJI.fullmatch(emoji)
+    if not custom:
+        return bool(_EMOJI.fullmatch(emoji))
+    return bool(db.one("""SELECT 1 FROM emojis e JOIN members m ON m.server_id=e.server_id AND m.user_id=?
+                          WHERE e.id=? AND e.name=?""", uid, int(custom[2]), custom[1]))
+
+
 @api.put("/messages/{message_id}/reactions/{emoji}")
 async def react(message_id: int, emoji: str, me: Me):
     m, ch, _ = find(message_id, me["id"], act=True)
     limit(f"react:{me['id']}", 30, 10)
     used = {r[0] for r in db.rows("SELECT DISTINCT emoji FROM reactions WHERE message_id=?", m["id"])}
     if emoji not in used:
-        custom = _CUSTOM_EMOJI.fullmatch(emoji)
-        if not (db.one("""SELECT 1 FROM emojis e JOIN members m ON m.server_id=e.server_id AND m.user_id=?
-                          WHERE e.id=? AND e.name=?""", me["id"], int(custom[2]), custom[1]) if custom else _EMOJI.fullmatch(emoji)):
+        if not valid_emoji(emoji, me["id"]):
             fail(422, "Geçersiz emoji.")
         if len(used) >= 20:
             fail(409, "Bir mesaja en fazla 20 farklı tepki verilebilir.")
@@ -451,7 +464,7 @@ async def poll(channel_id: int, body: Poll, me: Me):
     options = [text(o, 100, "Seçenek") for o in body.options]
     if len({o.casefold() for o in options}) < len(options):
         fail(422, "Seçenekler birbirinden farklı olmalı.")
-    ch, _ = gate(channel_id, me["id"])
+    ch, _ = gate(channel_id, me["id"], "\n".join([question, *options]))
     return create(ch, me["id"], question, "poll", {"question": question, "options": options, "multi": body.multi,
                                                    "closes_at": now() + int(body.hours * 3600_000) if body.hours else None, "closed": False})
 

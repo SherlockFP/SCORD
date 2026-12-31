@@ -16,7 +16,7 @@ const VIDEO = { cam: 1_800_000, screen: 6_000_000 }, SCREEN_60 = 9_000_000;
 
 export class Peer {
   /** Dört yol baştan kurulur; kamera ya da ekran açmak yalnızca izi yerine koyar, yeniden pazarlık yapılmaz.
-   *  host: {local: {rol: {track, stream}}, plan(): {bitrate, ptime, peers}, media(peer), state(peer), bye(peer)} */
+   *  host: {local: {rol: {track, stream}}, plan(): {bitrate, ptime, peers}, media(peer), state(peer), bye(peer), board(peer, veri|null)} */
   constructor(id, host, initiate) {
     Object.assign(this, { id, host, sid: Math.random().toString(36).slice(2, 10), rsid: null, started: initiate, ignoring: false, senders: {}, sent: {}, told: "", ron: [], media: {},
       polite: S.me.id > id, chain: Promise.resolve(), born: Date.now(), downSince: Date.now(), restarts: 0, out: {}, in: {}, stats: null, closed: false });
@@ -24,6 +24,9 @@ export class Peer {
     // Bağlıyken sinyal ve "ayrıldım" haberi sunucusuz da gider: WebSocket koptuğunda ses yönetilebilir kalır.
     this.dc = pc.createDataChannel("sinyal", { negotiated: true, id: 0 });
     this.dc.onmessage = e => { const d = JSON.parse(e.data); d.bye ? host.bye(this) : this.receive(d); };
+    // Çizim tahtası: aynı bağlantıda ikinci kanal, ses pazarlığına dokunmaz. Karşıda yoksa iletiler sessizce düşer.
+    this.board = pc.createDataChannel("tahta", { negotiated: true, id: 1 });
+    this.board.onopen = () => host.board(this, null); this.board.onmessage = e => host.board(this, e.data);
     pc.onnegotiationneeded = () => { if (this.started) this.offer(); };
     pc.onicecandidate = e => e.candidate && this.run(() => this.send({ cand: e.candidate }));
     pc.onconnectionstatechange = () => this.connection();

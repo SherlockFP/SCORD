@@ -73,7 +73,7 @@ function actions() {
     s && a("read", `${s.name}: tümünü okundu say`, "check-check", () => api.post(`/servers/${s.id}/read`).catch(oops)),
     s && can(s.id, PERM.INVITE) && a("invite", `${s.name}: davet et`, "user-plus", () => inviteModal(s.id), "arkadaş çağır"),
     s && can(s.id, PERM.MANAGE_CHANNELS) && a("channel", `${s.name}: kanal oluştur`, "hash", () => createChannelModal(s.id)),
-    ...[["", "Ana sayfa", "home"], ["arkadaslar", "Arkadaşlar", "users"], ["akis", "Akış", "newspaper"], ["kesfet", "Keşfet", "compass"], ["bildirimler", "Bildirimler", "bell"]].map(([p, l, ic]) => a(`go${p}`, l, ic, () => go(p), "git sayfa")),
+    ...[["", "Ana sayfa", "home"], ["arkadaslar", "Arkadaşlar", "users"], ["akis", "Akış", "newspaper"], ["kesfet", "Keşfet", "compass"], ["bildirimler", "Bildirimler", "bell"], ["kelime", "Günün kelimesi", "spell-check"], ["kaydedilenler", "Kaydedilenler", "bookmark"]].map(([p, l, ic]) => a(`go${p}`, l, ic, () => go(p), "git sayfa")),
     ...["online", "idle", "dnd", "invisible"].map(v => a(`st${v}`, `Durum: ${statusName(v)}`, "circle-dot", () => api.patch("/me", { status: v }).catch(oops))),
     ...THEMES.filter(([id]) => id !== pref("theme")).map(([id, n]) => a(`th${id}`, `Tema: ${n}`, "palette", () => setTheme(id), "tema değiştir görünüm")),
     ...SECTIONS.map(([id, n, ic]) => a(`set${id}`, `Ayarlar: ${n}`, ic, () => openSettings(id))),

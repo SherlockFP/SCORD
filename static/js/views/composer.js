@@ -3,11 +3,16 @@ import * as api from "../api.js";
 import { PERM, S, can, canSend, channel, channelName, display, dmPeer, emit, memberOf, on, pref, relation, user } from "../store.js";
 import { loadMembers, send } from "../socket.js";
 import { avatar, busy, button, duration, field, fileSize, fill, h, icon, iconButton, menu, modal, oops, pickFile, popover, segmented, select, timeOf, toast, toggle } from "../ui.js";
+import { go } from "../router.js";
 import { emojiByCode, emojiPanel, fold, loadEmoji, searchEmoji, useEmoji } from "../emoji.js";
 import { STICKERS, sticker } from "../art.js";
 import { startGameModal } from "./games.js";
 import { statusModal } from "./settings.js";
 import { summary } from "./message.js";
+import { parseWhen } from "../when.js";
+import { remindText, scheduleMenu, whenText } from "./saved.js";
+import { rolePanelModal } from "./role-panel.js";
+import { sendDirect } from "./direct.js";
 
 const MAX = 4000, MAX_FILES = 10;
 const CODE = /(```[^]*?```|`[^`\n]*`)/;
@@ -42,14 +47,16 @@ function encode(text, tokens, ch) {
 const SHRUG = "¯\\\\\\_(ツ)\\_/¯", TABLE = "(╯°□°)╯︵ ┻━┻";
 export const COMMANDS = [
   { name: "anket", args: "soru", text: "Anket aç", icon: "chart-column", top: true, run: (c, a) => pollModal(c.id, a) },
-  { name: "oyun", text: "Oyun başlat", icon: "gamepad-2", top: true, run: c => startGameModal(c.id) },
+  { name: "oyun", args: "adı", text: "Oyun başlat", icon: "gamepad-2", top: true, run: (c, a) => startGameModal(c.id, null, a) },
   { name: "zar", args: "yüz sayısı", text: "Zar at", icon: "dices", top: true, run: (c, a) => api.post(`/channels/${c.id}/roll`, { type: "dice", sides: Math.max(2, Math.min(1000, parseInt(a) || 6)) }) },
   { name: "yazitura", text: "Yazı tura at", icon: "coins", top: true, run: c => api.post(`/channels/${c.id}/roll`, { type: "coin" }) },
+  { name: "rolsec", text: "Rol seçme paneli gönder", icon: "list-checks", top: true, when: c => c.server_id && can(c.server_id, PERM.MANAGE_ROLES), run: c => rolePanelModal(c.server_id, { channelId: c.id }) },
   { name: "durum", args: "metin", text: "Özel durumunu değiştir", icon: "smile", run: async (c, a) => {
     if (!a) return statusModal();
     const e = /^(\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*|\p{Regional_Indicator}{2})\s*/u.exec(a)?.[0] || "";
     await api.patch("/me", { custom: { emoji: e.trim(), text: a.slice(e.length) } }); toast("Durumun güncellendi.", { kind: "ok" });
   } },
+  { name: "hatirlat", args: "20 dk not", text: "Kendine hatırlatıcı kur", icon: "alarm-clock", run: (c, a) => remindText(parseWhen(a), a) },
   { name: "omuz", args: "mesaj", text: "Mesajın sonuna ¯\\_(ツ)_/¯ ekle", icon: "circle-help", say: a => `${a} ${SHRUG}`.trim() },
   { name: "tablo", args: "mesaj", text: `Mesajın sonuna ${TABLE} ekle`, icon: "flame", say: a => `${a} ${TABLE}`.trim() },
   { name: "spoiler", args: "mesaj", text: "Mesajı tıklanana kadar gizle", icon: "eye-off", say: a => a && `||${a}||` },
@@ -128,7 +135,7 @@ export function textInput(channelId, { value = "", label: name = "Mesaj", placeh
     value: () => encode(input.value, tokens, ch()),
     set(text) { tokens.clear(); input.value = decode(text, tokens, ch()); close(); grow(); onchange?.(); },
     focus(end) { input.focus({ preventScroll: true }); if (end) input.setSelectionRange(input.value.length, input.value.length); },
-    insert(text) { type(emojiText(text)); },
+    insert(text) { type(emojiText(text)); }, type,
     mention(id) { const v = input.value.slice(0, input.selectionStart); type(`${v && !/\s$/.test(v) ? " " : ""}${personLabel(tokens, user(id), ch()?.server_id)} `); },
     destroy() { close(); list.remove(); },
   };
@@ -251,8 +258,8 @@ const readDrafts = () => JSON.parse(localStorage.getItem("scord_drafts") || "{}"
 export function composer(ch0, { threadId = null, onup, ondraft } = {}) {
   const id = ch0.id, ch = () => channel(id) || ch0, key = threadId ? `${id}:${threadId}` : id;
   let reply = null, files = [], recorder = null, slowUntil = 0, slowTimer, draftTimer, lastTyping = 0, shown = null; const typing = new Map();
-  const commands = COMMANDS.filter(c => !threadId || !c.top);
-  const el = h("div.composer"), replyBar = h("div.reply-bar", { hidden: true }), tray = h("div.tray", { hidden: true }), box = h("div.composer-box"), foot = h("div.composer-foot"), typingEl = h("span.typing", { role: "status" }), note = h("span.composer-note");
+  const commands = COMMANDS.filter(c => (!threadId || !c.top) && (!c.when || c.when(ch0)));
+  const el = h("div.composer"), replyBar = h("div.reply-bar", { hidden: true }), sched = h("button.sched-bar", { type: "button", hidden: true, onclick: () => go("kaydedilenler/zamanlanmis") }), tray = h("div.tray", { hidden: true }), box = h("div.composer-box"), foot = h("div.composer-foot"), typingEl = h("span.typing", { role: "status" }), note = h("span.composer-note");
   const title = threadId ? "Konuya yanıt yaz" : ch0.server_id ? `${ch0.kind === "voice" ? "" : "#"}${ch0.name} kanalına yaz` : `${channelName(ch0)} ${ch0.kind === "dm" ? "kişisine" : "grubuna"} yaz`;
 
   const text = textInput(id, { label: title, placeholder: title, commands, onsubmit: submit, onup, onescape: () => { if (reply) setReply(null); else text.input.blur(); }, onchange(typed) {
@@ -269,8 +276,10 @@ export function composer(ch0, { threadId = null, onup, ondraft } = {}) {
   }
 
   const plus = iconButton("plus", "Ekle", e => menu(e.currentTarget, [
-    mayAttach() && { label: "Dosya yükle", icon: "upload", run: async () => addFiles(await pickFile("", true)) }, mayAttach() && !threadId && "-",
-    ...commands.filter(c => c.top).map(c => ({ label: c.text, icon: c.icon, run: () => run(c, "") })),
+    mayAttach() && { label: "Dosya yükle", icon: "upload", run: async () => addFiles(await pickFile("", true)) },
+    ch().kind === "dm" && { label: "Doğrudan gönder", icon: "route", run: async () => sendDirect(id, await pickFile("", true)) }, mayAttach() && !threadId && "-",
+    ...commands.filter(c => c.top).map(c => ({ label: c.text, icon: c.icon, run: () => run(c, "") })), "-",
+    { label: "Mesajı zamanla", icon: "calendar-clock", run: () => schedule(plus) },
   ], { side: "top" }), { class: "plus" });
   const openExpr = (e, tab) => expressions(e.currentTarget, tab, v => text.insert(v), v => deliver({ content: v }));
   const stickerBtn = iconButton("sticker", "Çıkartma", e => openExpr(e, "sticker"), { class: "wide-only" }), smile = iconButton("smile", "Emoji", e => openExpr(e, "emoji"));
@@ -278,7 +287,9 @@ export function composer(ch0, { threadId = null, onup, ondraft } = {}) {
     recorder = await record((file, voice) => deliver({ files: [uploadItem(file)], voice }), () => { recorder = null; layout(); });
     layout();
   }), { class: "mic" });
-  const sendBtn = iconButton("send", "Gönder", () => submit(), { class: "send" });
+  const sendBtn = iconButton("send", "Gönder", () => { if (!held) submit(); held = false; }, { class: "send", "data-tip": "Gönder. Zamanlamak için sağ tıkla ya da basılı tut.", oncontextmenu: e => { e.preventDefault(); schedule(sendBtn); },
+    onpointerdown: e => { held = false; if (e.pointerType !== "mouse") press = setTimeout(() => { held = true; schedule(sendBtn); }, 500); }, onpointerup: () => clearTimeout(press), onpointercancel: () => clearTimeout(press), onpointerleave: () => clearTimeout(press) });
+  let held = false, press;
   const mayAttach = () => !!can(ch().server_id, PERM.ATTACH);
 
   function sync() {
@@ -313,13 +324,16 @@ export function composer(ch0, { threadId = null, onup, ondraft } = {}) {
     if (!list?.length) return;
     if (why()) return toast("Buraya yazma yetkin yok.", { kind: "error" });
     if (!mayAttach()) return toast("Bu sunucuda dosya gönderme yetkin yok.", { kind: "error" });
+    const big = [];
     for (const f of list) {
+      if (f.size > S.config.max_upload && ch().kind === "dm") { big.push(f); continue; }
       if (files.length >= MAX_FILES) { toast(`Bir mesaja en fazla ${MAX_FILES} dosya ekleyebilirsin.`, { kind: "error" }); break; }
       if (f.size > S.config.max_upload) { toast(`${f.name} çok büyük. Sınır ${fileSize(S.config.max_upload)}.`, { kind: "error" }); continue; }
       if (!f.size) { toast(`${f.name} boş ya da bir klasör.`, { kind: "error" }); continue; }
       const item = uploadItem(f, () => paintFile(item)); files.push(item); tray.append(item.el = fileEl(item)); paintFile(item);
     }
     tray.hidden = !files.length; sync(); text.focus();
+    if (big.length) sendDirect(id, big, true);
   }
   function fileEl(item) {
     const kind = item.file.type.split("/")[0];
@@ -342,6 +356,35 @@ export function composer(ch0, { threadId = null, onup, ondraft } = {}) {
     return true;
   }
   async function run(cmd, args) { try { await cmd.run(ch(), args); } catch (e) { oops(e); return false; } }
+  // ── Zamanla ──
+  function schedule(anchor) {
+    if (why()) return;
+    clearTimeout(press);
+    const content = text.value().trim();
+    if (!content && !files.length) { text.focus(); return toast("Önce mesajını yaz, sonra ne zaman gideceğini seç."); }
+    if (content.length > MAX) return toast(`Mesaj en fazla ${MAX} karakter olabilir, şu an ${content.length}.`, { kind: "error" });
+    scheduleMenu(anchor, async at => {
+      const sent = files;
+      try {
+        const attachments = (await Promise.all(sent.map(f => f.ready()))).map(a => ({ url: a.url, w: a.w || undefined, h: a.h || undefined }));
+        await api.post(`/channels/${id}/scheduled`, { content, at, reply_to: reply?.id, thread_id: threadId, attachments });
+      } catch (e) { return oops(e); }
+      files = files.filter(f => !sent.includes(f)); sent.forEach(f => f.dispose()); fill(tray, files.map(f => f.el)); tray.hidden = !files.length;
+      if (text.value().trim() === content) { text.set(""); saveDraft(); }
+      setReply(null); sync(); toast(`Mesajın ${whenText(at)} için sıraya alındı.`, { kind: "ok" });
+    });
+  }
+  function paintSched() {
+    const list = S.scheduled.filter(s => s.channel_id === id && (s.thread_id || null) === threadId), bad = list.filter(s => s.error).length;
+    sched.hidden = !list.length; sched.classList.toggle("failed", bad > 0);
+    if (list.length) fill(sched, icon(bad ? "triangle-alert" : "calendar-clock", 15), h("span.ellipsis", null, bad ? `${bad} zamanlanmış mesaj gönderilemedi` : list.length > 1 ? `${list.length} mesaj zamanlandı, ilki ${whenText(list[0].at)}` : `Mesajın ${whenText(list[0].at)} için zamanlandı`), icon("chevron-right", 14));
+  }
+  /** Alıntıyı kutuya koyar ve mesajı yanıtlar. Alıntıdaki @everyone yeniden bildirim göndermez. */
+  function quote(m, part) {
+    setReply(m);
+    const v = text.input.value.slice(0, text.input.selectionStart);
+    text.type(`${v && !v.endsWith("\n") ? "\n" : ""}${part.replace(/@(everyone|here)\b/g, "@\u200b$1").split("\n").map(l => `> ${l}`).join("\n")}\n`);
+  }
   async function submit() {
     let content = text.value().trim();
     const c = /^\/(\p{L}+)(?:\s+([^]*))?$/u.exec(content), cmd = c && commands.find(x => x.name === fold(c[1]));
@@ -378,15 +421,16 @@ export function composer(ch0, { threadId = null, onup, ondraft } = {}) {
     on("ready server_refresh server_update channel_update relation member_update members", d => { if (!d?.server_id || d.server_id === ch().server_id) layout(); }),
   ];
   // Pano: dosya varsa ek olur, düz metin tarayıcıya kalır
+  offs.push(on("ready scheduled", paintSched)); paintSched();
   text.input.addEventListener("paste", e => { const list = [...e.clipboardData.files]; if (list.length) { e.preventDefault(); addFiles(list); } });
 
-  fill(foot, typingEl, note); fill(el, replyBar, tray, box, foot);
+  fill(foot, typingEl, note); fill(el, sched, replyBar, tray, box, foot);
   if (readDrafts()[key]) text.set(readDrafts()[key]);
   layout();
   if (ch0.server_id) loadMembers(ch0.server_id).catch(() => {}); // @tamamlama ve adlar için
   loadEmoji().catch(() => {}); // ":ad:" yazımı için
   return {
-    el, focus: () => text.focus(), insert: v => text.insert(v), mention: uid => text.mention(uid), setReply, addFiles, wantsText: () => !why() && !recorder,
+    el, focus: () => text.focus(), insert: v => text.insert(v), mention: uid => text.mention(uid), setReply, quote, addFiles, wantsText: () => !why() && !recorder,
     destroy() { saveDraft(); offs.forEach(f => f()); clearInterval(slowTimer); clearTimeout(draftTimer); typing.forEach(clearTimeout); recorder?.cancel(); files.forEach(f => f.dispose()); text.destroy(); },
   };
 }

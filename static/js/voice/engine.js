@@ -23,6 +23,7 @@ const host = {
   plan: () => ({ bitrate: targetBitrate(pref("quality"), channel(V.channelId)?.bitrate, peers.size), peers: peers.size, ptime: packetTime(pref("latency")) }),
   media: applyMedia,
   state: refreshStatus,
+  board: (p, data) => { if (peers.get(p.id) === p) emit("voice:board", { from: p.id, data }); }, // data null: kanal açıldı
   bye: p => { if (peers.get(p.id) === p) dropPeer(p.id); },
 };
 
@@ -40,7 +41,13 @@ function dropPeer(id) {
   delete V.stats.peers[id];
   setSpeaking(id, false);
   if (V.media.delete(id)) emit("voice:media", id);
+  emit("voice:board", { from: id, gone: true });
   replan(); refreshStatus();
+}
+/** Tahta verisini bir kişiye ya da (to yoksa) herkese yollar. light: kanal doluysa atlanabilir (imleç). */
+export function boardSend(d, to, light = false) {
+  const data = JSON.stringify(d);
+  for (const p of to ? [peers.get(to)] : peers.values()) if (p?.board.readyState === "open" && !(light && p.board.bufferedAmount > 32768)) p.board.send(data);
 }
 /** Kişi sayısı, kalite ya da kanal bit hızı değişince gönderim sınırlarını yeniler. */
 function replan() {

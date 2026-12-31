@@ -6,8 +6,10 @@ import { emojiNode, plain } from "../format.js";
 import { go, goChannel, registerView } from "../router.js";
 import { topbar } from "../shell.js";
 import { scene } from "../art.js";
-import { accept, openProfile, wave } from "./profile.js";
+import { accept, fullProfile, openProfile, wave } from "./profile.js";
+import { badgeArt, badgeName } from "../badges.js";
 import { openStory } from "./stories.js";
+import { openSpot } from "./saved.js";
 
 const server = d => S.servers.get(d.server_id)?.name || "Bir sunucu";
 const place = d => { const c = channel(d.channel_id); return c?.server_id ? `#${c.name} kanalında` : c ? "grupta" : d.where ? `${d.where} içinde` : ""; };
@@ -18,21 +20,27 @@ const KINDS = {
   post_like: ["heart", () => "gönderini beğendi", d => d.text], post_comment: ["message-circle", () => "gönderine yorum yaptı", d => d.text],
   story_reaction: ["sparkles", () => "hikâyene tepki verdi"], wave: ["hand", () => "sana el salladı"],
   event: ["calendar", d => `${d.title} ${d.starts_at > Date.now() ? `${dayOf(d.starts_at).toLocaleLowerCase("tr")} ${timeOf(d.starts_at)} saatinde başlıyor` : "başladı"}`, d => server(d)],
+  badge: ["medal", d => `${badgeName(d.badge)} rozetini kazandın`],
   level: ["trophy", d => `${server(d)} sunucusunda ${d.level}. seviyeye ulaştın`], game: ["gamepad-2", d => d.joined ? "oyununa katıldı" : "seni oyuna davet etti"],
+  reminder: ["alarm-clock", d => d.lost ? "hatırlatmak istediğin mesaj artık yok ya da ona erişemiyorsun" : d.message_id ? `hatırlatma: ${d.where}` : "hatırlatma", d => d.text],
+  schedule_failed: ["calendar-clock", d => `${d.where ? `${d.where} için ` : ""}zamanladığın mesaj gönderilemedi. ${d.reason}`, d => d.text],
 };
 export function describe(n) {
   const [ic, text, quote] = KINDS[n.kind] || ["bell", () => "yeni bir bildirim"];
-  const actor = ["event", "level"].includes(n.kind) ? null : n.actor;
+  const actor = ["event", "level", "reminder", "schedule_failed"].includes(n.kind) ? null : n.actor;
   return { icon: ic, actor, text: text(n.data).trim(), quote: quote && plain(quote(n.data) || "") };
 }
 export function openNotification(n, anchor) {
   const d = n.data;
+  if (n.kind === "schedule_failed") return go("kaydedilenler/zamanlanmis");
+  if (n.kind === "reminder") return d.message_id ? openSpot(d).catch(oops) : go("kaydedilenler/hatirlaticilar");
   if (d.channel_id) return channel(d.channel_id) ? goChannel(d.channel_id, d.message_id) : oops(new Error("Bu kanala artık erişemiyorsun."));
   if (d.post_id) return go(`gonderi/${d.post_id}`);
   if (d.story_id) return openStory(d.story_id).catch(oops);
   if (d.server_id && !S.servers.has(d.server_id)) return oops(new Error("Bu sunucuda artık değilsin."));
   if (n.kind === "event") return go(`s/${d.server_id}/etkinlikler`);
   if (n.kind === "level") return go(`s/${d.server_id}/siralama`);
+  if (n.kind === "badge") return fullProfile(S.me.id, "rozetler");
   if (n.actor) openProfile(n.actor.id, anchor);
 }
 
@@ -56,7 +64,7 @@ registerView("inbox", el => {
     const d = describe(n);
     return h("article.inbox-row", { class: [n.seen ? "" : "new", fresh ? "soc-in" : ""].join(" "), "data-actor": n.kind === "friend_request" ? n.actor?.id : null },
       h("button.inbox-main", { type: "button", onclick: e => openNotification(n, e.currentTarget) },
-        h("span.inbox-face", { class: `k-${n.kind}` }, d.actor ? avatar(d.actor, 42) : h("i.inbox-solo", null, icon(d.icon, 20)), d.actor && h("i.inbox-kind", null, icon(d.icon, 12))),
+        h("span.inbox-face", { class: `k-${n.kind}` }, d.actor ? avatar(d.actor, 42) : n.kind === "badge" ? badgeArt(n.data.badge, 48) : h("i.inbox-solo", null, icon(d.icon, 20)), d.actor && h("i.inbox-kind", null, icon(d.icon, 12))),
         h("span.grow", null, h("span.inbox-text", null, d.actor && h("b", null, d.actor.name), " ", d.actor ? d.text : d.text[0].toLocaleUpperCase("tr") + d.text.slice(1)), d.quote && h("span.inbox-quote.ellipsis", null, d.quote), h("small", { title: fullTime(n.created_at) }, ago(n.created_at)))),
       extra(n));
   };

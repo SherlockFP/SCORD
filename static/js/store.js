@@ -5,9 +5,12 @@ export const S = {
   dms: new Map(),        // id → Channel
   users: new Map(),      // id → User (en güncel kart)
   relations: new Map(),  // userId → {kind, since}
+  streaks: new Map(),    // userId → {count, best, day, my_day, their_day}, bkz. streaks.js
   members: new Map(),    // serverId → Map(userId → Member), ilk ihtiyaçta yüklenir
   voice: new Map(),      // channelId → [VoiceState]
   unseen: 0,
+  saved: new Set(),      // kaydedilen mesajların kimlikleri
+  reminders: [], scheduled: [], // sunucunun son gönderdiği tam listeler
   config: { ice: [], turn: false, gifs: false, max_upload: 25 * 1024 * 1024 },
   route: { name: "home" },
   online: false,         // WebSocket bağlı mı
@@ -77,12 +80,23 @@ export const relation = id => S.relations.get(id)?.kind || null;
 export const DEFAULTS = {
   theme: "klasik", accent: "", density: "rahat", fontSize: 15, motion: "tam", background: "yok",
   enterSends: true, clock24: true, showXp: true, embeds: true, receipts: true,
-  sounds: true, soundVolume: 60, desktop: false, notifyDm: true, notifyMention: true, notifyFriends: true, muted: {},
+  sounds: true, soundVolume: 60, desktop: false, notifyDm: true, notifyMention: true, notifyFriends: true, muted: {}, notify: {},
   micId: "", speakerId: "", cameraId: "", inputVolume: 100, outputVolume: 100, noise: true, echo: true, gain: true,
   voiceMode: "ses", pttKey: "Backquote", sensitivity: 35, quality: "yuksek", latency: "dusuk", userVolumes: {}, screenFps: 30,
 };
 export const pref = key => S.me?.settings?.[key] ?? DEFAULTS[key];
-export const isMuted = id => !!pref("muted")[id];
+// Bildirim düzeyi: all | mentions | none. `muted` eski kayıttır (sessize alınmış = none), okunur ama artık yazılmaz.
+/** Sohbete ya da sunucuya özel seçim; yoksa null. */
+export const ownLevel = id => pref("notify")[id] || (pref("muted")[id] ? "none" : null);
+export const isMuted = id => ownLevel(id) === "none";
+/** Kanalda geçerli düzey: kanalınki, yoksa sunucununki; ikisi de yoksa sunucuda bahsetmeler, özel sohbette hepsi. */
+export const levelOf = ch => ownLevel(ch.id) || (ch.server_id ? ownLevel(ch.server_id) || "mentions" : "all");
+/** null: kendi seçimini kaldırır. */
+export function setLevel(id, level) {
+  const { [id]: _, ...notify } = pref("notify"), { [id]: old, ...muted } = pref("muted");
+  if (old) setPref("muted", muted);
+  setPref("notify", level ? { ...notify, [id]: level } : notify);
+}
 let pending = {}, flying = {}, timer;
 /** Sunucudan gelen tercihlerin üstüne henüz yazılmamış olanları koyar; hızlı art arda değişiklik geri sıçramaz. */
 export const withPending = settings => ({ ...settings, ...flying, ...pending });

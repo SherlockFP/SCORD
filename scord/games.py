@@ -5,7 +5,7 @@ from typing import Literal
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from . import core, db, messages, social, views
+from . import core, db, messages, progress, social, views
 from .core import Me, fail, limit
 
 api = APIRouter(prefix="/api")
@@ -53,9 +53,10 @@ def _notify(uid, actor: int, channel_id: int, message_id: int, game: str, joined
 
 def _load(message_id: int, uid: int):
     m, ch, _ = messages.find(message_id, uid)
-    if m["kind"] != "game":
-        fail(422, "Bu mesaj bir oyun değil.")
-    return m, ch, json.loads(m["meta"])
+    meta = json.loads(m["meta"])
+    if m["kind"] != "game" or meta["game"] not in NAMES:  # topluca oynananlar party.py'dedir
+        fail(422, "Bu mesaj iki kişilik bir oyun değil.")
+    return m, ch, meta
 
 
 def _save(ch, m, meta) -> dict:
@@ -108,7 +109,10 @@ async def move(message_id: int, body: Move, me: Me):
     limit(f"move:{me['id']}", 30, 10)
     side = meta["players"].index(me["id"])
     (_grid_move if meta["game"] in GRID else _rps_move)(meta, side, body.move)
-    return _save(ch, m, meta)
+    msg = _save(ch, m, meta)
+    if meta["state"] == "done" and meta["winner"] != "draw":
+        progress.check(meta["winner"], "galip")
+    return msg
 
 
 def _grid_move(meta: dict, side: int, at):

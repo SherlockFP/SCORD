@@ -12,7 +12,7 @@ api = APIRouter()
 log = logging.getLogger("scord")
 handlers = {}
 MAX_TABS = 20  # kişi başına bağlantı
-MAX_RAW, MAX_MESSAGE = 128 * 1024, 4096  # karakter; yalnızca rtc ikinci sınırı aşabilir
+MAX_RAW, MAX_MESSAGE = 128 * 1024, 4096  # karakter; yalnızca rtc ve dm_rtc ikinci sınırı aşabilir
 closers = []  # bağlantı kapanınca çağrılır: fn(conn)
 
 
@@ -72,7 +72,7 @@ async def socket(ws: WebSocket):
             if not fn:
                 continue
             try:
-                if msg["t"] != "rtc" and len(raw) > MAX_MESSAGE:
+                if msg["t"] not in ("rtc", "dm_rtc") and len(raw) > MAX_MESSAGE:
                     raise ValueError
                 # NaN ve tek kalmış UTF-16 yarısı başkalarına iletilirse onların bağlantısını bozar
                 json.dumps(msg, ensure_ascii=False, allow_nan=False).encode()
@@ -83,7 +83,7 @@ async def socket(ws: WebSocket):
                     await r
             except HTTPException as e:
                 c.send("error", {"message": e.detail, "for": msg["t"]})
-            except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
+            except (LookupError, TypeError, ValueError, AttributeError, OverflowError):
                 c.send("error", {"message": "Geçersiz istek.", "for": msg["t"]})
     except (WebSocketDisconnect, RuntimeError, ValueError, AttributeError, KeyError, TypeError):  # koptu ya da JSON nesnesi değil
         pass

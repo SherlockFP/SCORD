@@ -74,9 +74,14 @@ function blocks(src, frag, ctx) {
   const lines = src.split("\n");
   let quote = null, list = null, first = true;
   for (const line of lines) {
-    const q = /^> ?(.*)/.exec(line), li = /^[-*] (.+)/.exec(line), hd = /^(#{1,3}) (.+)/.exec(line);
+    const q = /^> ?(.*)/.exec(line), li = /^(?:[-*]|(\d{1,9})[.)]) (.+)/.exec(line), hd = /^(#{1,3}) (.+)/.exec(line);
     if (q) { quote ||= frag.appendChild(h("blockquote")); if (quote.childNodes.length) quote.append("\n"); quote.append(...inline(q[1], ctx)); list = null; first = true; continue; }
-    if (li) { list ||= frag.appendChild(h("ul")); list.append(h("li", null, inline(li[1], ctx))); quote = null; first = true; continue; }
+    if (li) {
+      const tag = li[1] ? "OL" : "UL", task = !li[1] && /^\[([ xX])\](?: (.*))?$/.exec(li[2]), done = task && task[1] !== " ";
+      if (list?.tagName !== tag) list = frag.appendChild(li[1] ? h("ol", { start: +li[1] }) : h("ul"));
+      list.append(task ? h("li.task", { class: done ? "done" : "" }, h("i", { role: "img", "aria-label": done ? "Yapıldı" : "Yapılmadı" }, done && icon("check", 12)), h("span", null, inline(task[2] || "", ctx))) : h("li", null, inline(li[2], ctx)));
+      quote = null; first = true; continue;
+    }
     quote = list = null;
     if (hd) { frag.append(h("h" + (hd[1].length + 2) + ".md", null, inline(hd[2], ctx))); first = true; continue; }
     if (!first) frag.append("\n");

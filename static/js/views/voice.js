@@ -87,7 +87,7 @@ function closeIncoming(id) {
   incoming = null; clearInterval(loop); clearTimeout(timer);
   el.classList.add("out"); setTimeout(() => el.remove(), 200);
 }
-on("call", ({ channel_id: id, from }) => {
+on("call", ({ channel_id: id, from, age = 0 }) => {
   const ch = channel(id);
   if (!ch || V.channelId === id) return;
   closeIncoming();
@@ -99,8 +99,9 @@ on("call", ({ channel_id: id, from }) => {
       button("Yanıtla", async () => { closeIncoming(id); goChannel(id); await joinVoice(id); }, { kind: "answer", icon: "phone" })));
   document.body.append(el); el.showPopover();
   if (!quiet) play("call");
-  incoming = { id, el, loop: quiet ? null : setInterval(play, 3000, "call"), timer: setTimeout(closeIncoming, RING_MS, id) };
+  incoming = { id, el, loop: quiet ? null : setInterval(play, 3000, "call"), timer: setTimeout(closeIncoming, RING_MS - age, id) };
 });
+on("ready", d => d.calls.forEach(c => emit("call", c))); // sayfa yenilense ya da bağlantı kopsa da telefon çalmayı sürdürür
 on("call_end", d => closeIncoming(d.channel_id));
 on("offline", () => closeIncoming());
 
@@ -161,6 +162,13 @@ function pingLine() {
   line.setAttribute("points", history.map((v, i) => `${300 - (history.length - 1 - i) * 300 / 59},${(43 - v / top * 42).toFixed(1)}`).join(" "));
   svg.append(line); return svg;
 }
+/** Sesin hangi yoldan gittiğini açıkça söyler. */
+function routeNote(list) {
+  const relayed = list.filter(([, p]) => p.relay).map(([id]) => user(+id).name), all = relayed.length === list.length;
+  return h("section.route", { class: relayed.length ? "relay" : "" }, icon(relayed.length ? "route" : "arrow-right-left", 20), h("div", null, h("b", null, !relayed.length ? "Doğrudan bağlantı (P2P)" : all ? "Aktarmalı bağlantı (TURN)" : "Kısmen aktarmalı bağlantı"),
+    h("p", null, !relayed.length ? "Ses ve görüntü cihazlarınız arasında doğrudan akar, SCORD sunucusundan geçmez. Sunucu yalnızca sizi tanıştırır."
+      : `Ağınız doğrudan bağlantıya izin vermediği için ${all ? "ses ve görüntü" : `${relayed.join(", ")} ile aranızdaki ses ve görüntü`} bir aktarma sunucusundan geçiyor. Aktarma sunucusu yalnızca şifreli veri görür, ama gecikme biraz artar.${all ? "" : " Diğer kişilerle bağlantın doğrudan."}`)));
+}
 function statsPop(anchor) {
   const box = h("div.stats-pop");
   const draw = () => {
@@ -170,7 +178,7 @@ function statsPop(anchor) {
       list.length ? h("table", null, h("thead", null, h("tr", null, ["Kişi", "Ping", "Titreme", "Kayıp", "Tampon", "Gelen"].map(t => h("th", { scope: "col" }, t)))),
         h("tbody", null, list.map(([id, p]) => h("tr", null, h("th", { scope: "row" }, h("span", null, avatar(user(+id), 22), h("b.ellipsis", null, user(+id).name))), h("td", { class: grade(p) }, `${p.rtt} ms`), h("td", null, `${p.jitter} ms`), h("td", null, `%${(p.loss * 100).toFixed(p.loss && p.loss < .1 ? 1 : 0)}`), h("td", null, `${p.buffer} ms`), h("td", null, `${p.bitrate} kbps`)))))
         : h("p.muted", null, "Kanalda senden başkası yok. Görünen değer sunucuya olan pingin."),
-      list.length ? h("p.muted", null, [`Gönderilen ses kişi başı en çok ${Math.max(...list.map(([, p]) => p.target))} kbps`, list.some(([, p]) => p.red) && "kayıp onarımı açık", s.relay ? "bağlantı aktarma sunucusundan geçiyor" : "doğrudan bağlantı"].filter(Boolean).join(", ") + ".") : null);
+      list.length ? h("p.muted", null, [`Gönderilen ses kişi başı en çok ${Math.max(...list.map(([, p]) => p.target))} kbps`, list.some(([, p]) => p.red) && "kayıp onarımı açık"].filter(Boolean).join(", ") + ".") : null, list.length ? routeNote(list) : null);
   };
   draw();
   const off = on("voice:stats", draw);

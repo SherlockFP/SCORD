@@ -1,9 +1,10 @@
 // Ray, kenar çubuğu, kullanıcı çubuğu ve görünüm değiştirme.
 import * as api from "./api.js";
-import { PERM, S, can, channel, channelName, dmPeer, isMuted, isUnread, memberOf, on, pref, setPref, user } from "./store.js";
+import { PERM, S, can, channel, channelName, dmPeer, isMuted, isUnread, memberOf, on, setLevel, user } from "./store.js";
 import { loadMembers } from "./socket.js";
 import { avatar, confirmBox, copy, fill, h, icon, iconButton, menu, oops, promptBox, serverIcon, statusName } from "./ui.js";
 import { emojiNode } from "./format.js";
+import { flame, streakOf, streakSig } from "./streaks.js";
 import { keyed, userSig } from "./keyed.js";
 import { getView, go, goChannel } from "./router.js";
 import { voiceDock, joinVoice, toggleDeaf, toggleMute, V } from "./views/voice.js";
@@ -12,6 +13,7 @@ import { channelSettings, createChannelModal, createServerFlow, inviteModal, ope
 import { openProfile, userMenu } from "./views/profile.js";
 import { newDmModal } from "./views/friends.js";
 import { statusModal } from "./views/settings.js";
+import { levelMenu } from "./views/notify-level.js";
 
 const closed = new Set(JSON.parse(localStorage.getItem("scord_closed") || "[]"));
 let offs = [];
@@ -50,7 +52,7 @@ export function mountShell(root) {
   const drawRail = frame(renderRail), drawSide = frame(() => renderSide(side));
   const listen = (ev, fn) => offs.push(on(ev, fn));
   listen("ready server_add server_remove server_update server_refresh channel_delete channel_update channel_create message message_delete read mention prefs dms voice relation notification seen", drawRail);
-  listen("ready server_add server_remove server_update server_refresh channel_create channel_update channel_delete channels_order message message_delete read mention prefs dms voice voice:me relation notification seen me_update user_update member_update members", drawSide);
+  listen("ready server_add server_remove server_update server_refresh channel_create channel_update channel_delete channels_order message message_delete read mention prefs dms voice voice:me relation notification seen scheduled me_update user_update member_update members streak", drawSide);
   listen("voice:level", ({ userId, speaking }) => side.querySelectorAll(`.voice-person[data-id="${userId}"]`).forEach(e => e.classList.toggle("speaking", speaking)));
 
   let cleanup = null, shownKey = null, bar = null;
@@ -126,7 +128,7 @@ function renderRail() {
 export function serverMenu(e, s) {
   menu(e, [
     { label: "Tümünü okundu say", icon: "check-check", run: () => api.post(`/servers/${s.id}/read`).catch(oops) },
-    { label: "Sunucuyu sessize al", icon: "bell-off", checked: isMuted(s.id), run: () => toggleMuted(s.id) }, "-",
+    { label: "Bildirimler", icon: isMuted(s.id) ? "bell-off" : "bell", run: () => levelMenu(e, s.id) }, "-",
     can(s.id, PERM.INVITE) && { label: "Davet et", icon: "user-plus", run: () => inviteModal(s.id) },
     { label: "Etkinlikler", icon: "calendar", run: () => go(`s/${s.id}/etkinlikler`) },
     { label: "Seviye sıralaması", icon: "trophy", run: () => go(`s/${s.id}/siralama`) },
@@ -137,7 +139,7 @@ export function serverMenu(e, s) {
       : { label: "Sunucudan ayrıl", icon: "log-out", danger: true, run: async () => { if (await confirmBox({ title: "Sunucudan ayrıl", body: `${s.name} sunucusundan ayrılacaksın. Tekrar girmek için davet gerekebilir.`, label: "Ayrıl", danger: true })) api.post(`/servers/${s.id}/leave`).catch(oops); } },
   ]);
 }
-export const toggleMuted = id => { const m = { ...pref("muted") }; if (m[id]) delete m[id]; else m[id] = 1; setPref("muted", m); };
+export const toggleMuted = id => setLevel(id, isMuted(id) ? null : "none");
 
 // ── Kenar çubuğu ──
 let dock;
@@ -164,23 +166,25 @@ function homeItems() {
     link("users", "Arkadaşlar", "arkadaslar", { active: r === "friends", badge: requests }),
     link("newspaper", "Akış", "akis", { active: r === "feed" }),
     link("compass", "Keşfet", "kesfet", { active: r === "discover" }),
+    link("spell-check", "Günün kelimesi", "kelime", { active: r === "word" }),
     link("bell", "Bildirimler", "bildirimler", { active: r === "inbox", badge: S.unseen }),
+    link("bookmark", "Kaydedilenler", "kaydedilenler", { active: r === "saved", badge: S.scheduled.filter(x => x.error).length }),
     item("dms", 0, () => h("div.side-group", null, h("span", null, "Özel mesajlar"), iconButton("plus", "Yeni sohbet", () => newDmModal(), { class: "small" }))),
     dms.length ? dms.map(dmLink) : item("none", 0, () => h("p.muted", { style: { padding: "6px 10px" } }, "Bir arkadaşına yazdığında sohbetiniz burada görünür.")),
   ];
 }
 function dmLink(c) {
   const peer = c.kind === "dm" ? user(dmPeer(c).id) : null, n = dmUnread(c);
-  return item(c.id, [ref(c), peer && userSig(peer), channelName(c), c.icon, c.members.length, S.route.channelId === c.id, n, isMuted(c.id), S.voice.has(c.id)], () => h("button.side-link.dm", { type: "button", class: [S.route.channelId === c.id && "active", n && "unread", isMuted(c.id) && "muted-ch"].filter(Boolean).join(" "), onclick: () => goChannel(c.id),
+  return item(c.id, [ref(c), peer && userSig(peer), peer && streakSig(peer.id), channelName(c), c.icon, c.members.length, S.route.channelId === c.id, n, isMuted(c.id), S.voice.has(c.id)], () => h("button.side-link.dm", { type: "button", class: [S.route.channelId === c.id && "active", n && "unread", isMuted(c.id) && "muted-ch"].filter(Boolean).join(" "), onclick: () => goChannel(c.id),
     oncontextmenu: e => menu(e, [
       peer && { label: "Profili aç", icon: "user", run: () => openProfile(peer.id, el(c.id)) },
-      { label: "Sessize al", icon: "bell-off", checked: isMuted(c.id), run: () => toggleMuted(c.id) },
+      { label: "Bildirimler", icon: isMuted(c.id) ? "bell-off" : "bell", run: () => levelMenu(e, c.id) },
       c.kind === "group" && { label: "Grubu adlandır", icon: "pencil", run: async () => { const name = await promptBox({ title: "Grup adı", value: c.name, max: 50 }); if (name !== null) api.patch(`/dms/${c.id}`, { name }).catch(oops); } }, "-",
       { label: c.kind === "group" ? "Gruptan ayrıl" : "Listeden kaldır", icon: c.kind === "group" ? "log-out" : "x", danger: c.kind === "group", run: async () => { if (c.kind === "dm" || await confirmBox({ title: "Gruptan ayrıl", body: "Tekrar katılmak için bir üyenin seni eklemesi gerekir.", label: "Ayrıl", danger: true })) api.del(`/dms/${c.id}`).catch(oops); } }]),
     "data-dm": c.id },
     peer ? avatar(peer, 34, { status: true }) : c.icon ? h("img", { src: c.icon, alt: "", width: 34, height: 34, style: { borderRadius: "50%", objectFit: "cover" } }) : h("span.avatar", { style: { "--size": "34px", "--accent-user": "#8fb7d9" } }, h("b", null, icon("users", 17))),
-    h("span.name.ellipsis", null, channelName(c), peer ? subline(peer) : h("small.ellipsis", null, `${c.members.length} kişi`)),
-    S.voice.has(c.id) && icon("phone", 15), n ? h("span.badge", null, n) : null));
+    h("span.name.ellipsis", null, channelName(c), peer && streakOf(peer.id)?.ending ? h("small.ellipsis.streak-warn", null, "Bugün bitiyor") : peer ? subline(peer) : h("small.ellipsis", null, `${c.members.length} kişi`)),
+    peer && flame(peer.id), S.voice.has(c.id) && icon("phone", 15), n ? h("span.badge", null, n) : null));
 }
 const el = id => document.querySelector(`[data-dm="${id}"]`);
 /** Kişinin alt satırı: etkinlik > özel durum. */
@@ -216,7 +220,7 @@ function channelLink(s, c, manage) {
     onkeydown: e => { if (e.key === "Enter" && e.target === row) row.click(); },
     oncontextmenu: e => menu(e, [
       { label: "Okundu say", icon: "check", disabled: !isUnread(c), run: () => api.post(`/channels/${c.id}/read`, { message_id: c.last_message_id }).catch(oops) },
-      { label: "Kanalı sessize al", icon: "bell-off", checked: isMuted(c.id), run: () => toggleMuted(c.id) },
+      { label: "Bildirimler", icon: isMuted(c.id) ? "bell-off" : "bell", run: () => levelMenu(e, c.id) },
       { label: "Bağlantıyı kopyala", icon: "link", run: () => copy(`${location.origin}/#/k/${c.id}`) },
       manage && "-", manage && { label: "Kanal ayarları", icon: "settings", run: () => channelSettings(c.id) },
       manage && { label: "Kanalı sil", icon: "trash-2", danger: true, run: async () => { if (await confirmBox({ title: `#${c.name} silinsin mi?`, body: "Kanal ve içindeki bütün mesajlar kalıcı olarak silinir.", label: "Kanalı sil", danger: true })) api.del(`/channels/${c.id}`).catch(oops); } }]),

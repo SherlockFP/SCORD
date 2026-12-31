@@ -12,7 +12,7 @@ from urllib.request import urlopen
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from . import db, hub, media, messages, servers, social, views
+from . import db, hub, media, messages, progress, servers, social, views
 from .core import MANAGE_EVENTS, Me, asset, audit, fail, limit, member, need, new_id, now, text
 from .social import Id
 
@@ -79,6 +79,13 @@ async def events(server_id: Id, me: Me):
     return _events(db.rows("SELECT * FROM events WHERE server_id=? AND starts_at>? ORDER BY starts_at LIMIT 200", server_id, now() - 30 * 86400_000))
 
 
+@api.get("/me/events")
+async def my_events(me: Me):
+    """Bütün sunuculardan: son üç saatte başlayanlar ve önündeki yedi gün."""
+    return _events(db.rows("""SELECT e.* FROM events e JOIN members m ON m.server_id=e.server_id AND m.user_id=?
+                              WHERE e.starts_at BETWEEN ? AND ? ORDER BY e.starts_at LIMIT 30""", me["id"], now() - 3 * 3600_000, now() + 7 * 86400_000))
+
+
 @api.post("/servers/{server_id}/events")
 async def create_event(server_id: Id, body: EventCreate, me: Me):
     need(server_id, me["id"], MANAGE_EVENTS)
@@ -94,6 +101,7 @@ async def create_event(server_id: Id, body: EventCreate, me: Me):
     ch = db.one("SELECT c.* FROM channels c JOIN servers s ON s.welcome_channel=c.id WHERE s.id=?", server_id)
     if ch:
         messages.system_message(ch, f"{me['name']} bir etkinlik oluşturdu: {new['title']}", {"event": "event", "event_id": eid}, author_id=me["id"])
+    progress.check(me["id"], "etkinlik")
     return d
 
 
