@@ -11,12 +11,14 @@ const opusFirst = (() => {
 const sharpFirst = (() => { // metin ve arayüz için VP9, kamera için donanımın sevdiği varsayılan
   const c = codecs("video"); return [...c.filter(x => x.mimeType === "video/VP9"), ...c.filter(x => x.mimeType !== "video/VP9")];
 })();
-const VIDEO = { cam: 1_800_000, screen: 6_000_000 };
+const ROLES = ["mic", "cam", "screen", "saud"]; // alıcı-vericilerin sırası iki tarafta da budur
+const VIDEO = { cam: 1_800_000, screen: 6_000_000 }, SCREEN_60 = 9_000_000;
 
 export class Peer {
-  /** host: {local: {rol: {track, stream}}, plan(): {bitrate, stereo, ptime, peers}, media(peer), state(peer), bye(peer)} */
+  /** Dört yol baştan kurulur; kamera ya da ekran açmak yalnızca izi yerine koyar, yeniden pazarlık yapılmaz.
+   *  host: {local: {rol: {track, stream}}, plan(): {bitrate, ptime, peers}, media(peer), state(peer), bye(peer)} */
   constructor(id, host, initiate) {
-    Object.assign(this, { id, host, sid: crypto.randomUUID().slice(0, 8), rsid: null, started: initiate, ignoring: false, senders: {}, rmids: {}, media: {},
+    Object.assign(this, { id, host, sid: Math.random().toString(36).slice(2, 10), rsid: null, started: initiate, ignoring: false, senders: {}, sent: {}, told: "", ron: [], media: {},
       polite: S.me.id > id, chain: Promise.resolve(), born: Date.now(), downSince: Date.now(), restarts: 0, out: {}, in: {}, stats: null, closed: false });
     const pc = this.pc = new RTCPeerConnection({ iceServers: S.config.ice, bundlePolicy: "max-bundle", rtcpMuxPolicy: "require", iceCandidatePoolSize: 1 });
     // Bağlıyken sinyal ve "ayrıldım" haberi sunucusuz da gider: WebSocket koptuğunda ses yönetilebilir kalır.
@@ -26,6 +28,16 @@ export class Peer {
     pc.onicecandidate = e => e.candidate && this.run(() => this.send({ cand: e.candidate }));
     pc.onconnectionstatechange = () => this.connection();
     pc.oniceconnectionstatechange = () => this.connection();
+    if (initiate) { for (const role of ROLES) pc.addTransceiver(VIDEO[role] ? "video" : "audio"); this.adopt(); }
+  }
+  adopt() {
+    const shown = new MediaStream(); // ekran ile sesi eşzamanlı çalınsın; mikrofon görüntüyü beklemesin diye ayrı kalır
+    this.pc.getTransceivers().forEach((t, i) => {
+      const role = ROLES[i], list = VIDEO[role] ? role === "screen" ? sharpFirst : [] : opusFirst;
+      this.senders[role] = t.sender; t.direction = "sendrecv";
+      if (role === "screen" || role === "saud") t.sender.setStreams?.(shown);
+      if (list.length) try { t.setCodecPreferences(list); } catch { /* tarayıcının kendi sırası da çalışır */ }
+    });
     this.sync();
   }
   get connected() { return this.pc.connectionState === "connected"; }
@@ -40,7 +52,10 @@ export class Peer {
   }
   bye() { if (this.dc.readyState === "open") this.dc.send('{"bye":1}'); }
 
+  /** Kurulu bağlantıda teklifi hep kural gereği tek taraf yapar, öteki ister: çakışan teklifin geri alınması Chrome'da gelen görüntüyü kalıcı durduruyor. */
+  ask(want) { return this.run(() => this.send({ want })); }
   offer() {
+    if (this.rsid && this.polite) return this.ask("offer");
     this.started = true;
     return this.run(async () => {
       if (this.pc.signalingState !== "stable") { this.again = true; return; }
@@ -50,31 +65,29 @@ export class Peer {
     });
   }
   async local(d) {
-    await this.pc.setLocalDescription({ type: d.type, sdp: tuneSdp(d.sdp, { ...this.host.plan(), stereo: true }) }); // stereo çözmeye her zaman hazırız
-    this.send({ desc: this.pc.localDescription, mids: this.mids() });
+    await this.pc.setLocalDescription({ type: d.type, sdp: tuneSdp(d.sdp, this.host.plan()) });
+    this.send({ desc: this.pc.localDescription, on: this.on() });
   }
-  mids() {
-    const role = new Map(Object.entries(this.senders).map(([r, s]) => [s, r]));
-    return Object.fromEntries(this.pc.getTransceivers().filter(t => t.mid !== null && role.has(t.sender)).map(t => [t.mid, role.get(t.sender)]));
-  }
-
+  on() { return ROLES.filter(role => this.host.local[role]); }
   receive(d) {
     if (d.to && d.to !== this.sid) return; // önceki bağlantımıza yazılmış
+    if (d.want) return void (d.sid === this.rsid && !this.polite && (d.want === "restart" ? this.restart() : this.offer()));
     return this.run(async () => {
       const { pc } = this;
       if (d.cand) {
         if (d.sid === this.rsid) await pc.addIceCandidate(d.cand).catch(e => { if (!this.ignoring) throw e; });
         return;
       }
-      if (!d.desc) return;
+      if (!d.desc) { if (d.on && d.sid === this.rsid) { this.ron = d.on; this.settle(); } return; }
       if (this.rsid && d.sid !== this.rsid) return;
       const offer = d.desc.type === "offer", clash = offer && pc.signalingState !== "stable";
       this.ignoring = clash && !this.polite;
+      if (this.ignoring && !d.to) this.send({ desc: pc.localDescription, on: this.on() }); // teklifimizi önceki bağlantısı yutmuş olabilir
       if (this.ignoring || !offer && pc.signalingState !== "have-local-offer") return;
-      this.rsid = d.sid; this.rmids = d.mids || {};
+      this.rsid = d.sid; this.ron = d.on || [];
       await pc.setRemoteDescription({ type: d.desc.type, sdp: tuneSdp(d.desc.sdp, this.host.plan()) });
       if (offer) {
-        this.prefer();
+        if (!this.senders.mic) this.adopt();
         await this.local(await pc.createAnswer());
         this.started = true;
       }
@@ -82,28 +95,22 @@ export class Peer {
     });
   }
 
-  /** Yerel izleri bağlantıya yansıtır: yeni iz eklenir, kapanan kaldırılır, değişen iz pazarlıksız yer değiştirir. */
+  /** Yerel izleri bağlantıya yansıtır ve karşıya hangilerinin açık olduğunu söyler. */
   sync() {
-    for (const role of ["mic", "cam", "screen", "saud"]) {
-      const want = this.host.local[role], have = this.senders[role];
-      if (want && !have) this.senders[role] = this.pc.addTrack(want.track, want.stream);
-      else if (!want && have) { delete this.senders[role]; this.pc.removeTrack(have); }
-      else if (want && have.track !== want.track) have.replaceTrack(want.track).catch(e => console.warn("İz değiştirilemedi:", e.message));
+    for (const [role, s] of Object.entries(this.senders)) {
+      const want = this.host.local[role]?.track || null;
+      if ((this.sent[role] || null) !== want) { this.sent[role] = want; s.replaceTrack(want).catch(e => console.warn("İz değiştirilemedi:", e.message)); }
     }
-    this.prefer();
-  }
-  prefer() {
-    for (const t of this.pc.getTransceivers()) {
-      const list = t.receiver.track.kind === "audio" ? opusFirst : t.sender === this.senders.screen ? sharpFirst : [];
-      if (list.length) try { t.setCodecPreferences(list); } catch { /* tarayıcının kendi sırası da çalışır */ }
-    }
+    const on = this.on();
+    if (this.told !== `${on}` && this.pc.localDescription) this.run(() => this.send({ on: this.on() }));
+    this.told = `${on}`;
   }
 
   settle() {
     if (this.pc.signalingState !== "stable") return;
     this.applySenders();
     const media = {};
-    for (const t of this.pc.getTransceivers()) if (this.rmids[t.mid] && /recv/.test(t.currentDirection)) media[this.rmids[t.mid]] = t.receiver.track;
+    this.pc.getTransceivers().forEach((t, i) => { if (this.ron.includes(ROLES[i])) media[ROLES[i]] = t.receiver.track; });
     this.media = media;
     this.setBuffer(this.in.target ?? baseBuffer(pref("latency")));
     this.host.media(this);
@@ -121,11 +128,11 @@ export class Peer {
     for (const [role, s] of Object.entries(this.senders)) {
       const p = s.getParameters(), e = p.encodings?.[0];
       if (!e) continue;
-      const voice = role === "mic", video = VIDEO[role];
+      const voice = role === "mic", smooth = role === "screen" && pref("screenFps") >= 60, video = smooth ? SCREEN_60 : VIDEO[role];
       e.maxBitrate = voice ? this.out.rate : video ? Math.round(video / crowd) : 160_000;
       e.priority = e.networkPriority = voice ? "high" : video ? "low" : "medium"; // görüntü sesi asla sıkıştırmasın
       if (role === "cam") e.scaleResolutionDownBy = peers > 5 ? 2 : peers > 2 ? 1.5 : 1;
-      if (role === "screen") p.degradationPreference = pref("screenFps") >= 60 ? "maintain-framerate" : "maintain-resolution";
+      if (role === "screen") p.degradationPreference = smooth ? "maintain-framerate" : "maintain-resolution";
       s.setParameters(p).catch(() => {}); // pazarlık sürüyorsa settle() yeniden uygular
     }
   }
@@ -145,6 +152,7 @@ export class Peer {
   restart() {
     if (this.closed || Date.now() - (this.restartAt || 0) < 3000) return;
     this.restartAt = Date.now(); this.restarts++;
+    if (this.rsid && this.polite) return this.ask("restart");
     this.run(async () => {
       if (this.pc.signalingState === "have-local-offer") await this.pc.setLocalDescription({ type: "rollback" }); // yanıtı kaybolmuş teklif yolu tıkamasın
       this.pc.restartIce();
@@ -171,7 +179,7 @@ export class Peer {
     const loss = got + lost ? lost / (got + lost) : 0;
     const concealed = d("in", "totalSamplesReceived") ? (d("in", "concealedSamples") - d("in", "silentConcealedSamples")) / d("in", "totalSamplesReceived") : 0;
     const rtt = Math.round((pair?.currentRoundTripTime ?? by.remote?.roundTripTime ?? 0) * 1000), jitter = Math.round((by.in?.jitter || 0) * 1000);
-    if (by.in && got) this.setBuffer(adaptBuffer(this.in, { concealed, jitter }, baseBuffer(pref("latency"))));
+    if (by.in && got) this.setBuffer(adaptBuffer(this.in, { concealed, jitter, loss }, baseBuffer(pref("latency"))));
     if (by.remote) {
       const before = this.out.rate;
       this.out.rate = adaptBitrate(this.out, { loss: by.remote.fractionLost || 0, rtt }, this.host.plan().bitrate);

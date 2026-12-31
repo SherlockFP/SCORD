@@ -21,7 +21,7 @@ const SECTIONS = [
   ["roller", "Roller", "shield", s => s.perms & PERM.MANAGE_ROLES, roles],
   ["uyeler", "Üyeler", "users", s => s.perms & PEOPLE, people],
   ["emojiler", "Emojiler", "smile", s => s.perms & PERM.MANAGE_SERVER, emojis],
-  ["yasaklar", "Yasaklar", "ban", s => s.perms & PERM.BAN, bans],
+  ["yasaklar", "Yasaklar", "ban", s => s.perms & PERM.BAN, ctx => { bans(ctx); ctx.on("member_remove", () => bans(ctx)); }],
   ["kayitlar", "Denetim kaydı", "scroll-text", s => s.perms & PERM.MANAGE_SERVER, auditLog],
   ["istatistik", "İstatistikler", "chart-column", () => true, stats],
   ["tehlike", "Sahiplik ve silme", "triangle-alert", s => s.owner_id === S.me.id, danger],

@@ -119,7 +119,8 @@ def _preview(s, online: int) -> dict:
 def _add_member(server_id: int, user_id: int):
     if db.val("SELECT count(*) FROM members WHERE user_id=?", user_id) >= 100:
         fail(409, "En fazla 100 sunucuda olabilirsin.")
-    db.insert("members", server_id=server_id, user_id=user_id, joined_at=now(),
+    muted = db.val("DELETE FROM timeouts WHERE server_id=? AND user_id=? RETURNING until", server_id, user_id)
+    db.insert("members", server_id=server_id, user_id=user_id, joined_at=now(), timeout_until=muted or 0,
               position=(db.val("SELECT max(position) FROM members WHERE user_id=?", user_id) or 0) + 1)
 
 
@@ -151,6 +152,8 @@ def remove_member(server_id: int, user_id: int, reason: str):
     with db.tx():
         db.run("DELETE FROM event_rsvp WHERE user_id=? AND event_id IN (SELECT id FROM events WHERE server_id=?)", user_id, server_id)
         db.run("DELETE FROM reads WHERE user_id=? AND channel_id IN (SELECT id FROM channels WHERE server_id=?)", user_id, server_id)
+        db.run("INSERT OR REPLACE INTO timeouts SELECT server_id, user_id, timeout_until FROM members WHERE server_id=? AND user_id=? AND timeout_until>?",
+               server_id, user_id, now())
         db.run("DELETE FROM members WHERE server_id=? AND user_id=?", server_id, user_id)
     hub.push([user_id], "server_remove", {"id": server_id, "reason": reason})
     hub.push(hub.server_users(server_id), "member_remove", {"server_id": server_id, "user_id": user_id})

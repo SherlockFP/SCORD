@@ -83,8 +83,10 @@ export function voiceStage(ch) {
   };
   c.talk.b.append("Bas konuş");
   c.talk.b.setAttribute("aria-label", "Konuşmak için basılı tut");
-  c.talk.b.onpointerdown = e => { c.talk.b.setPointerCapture(e.pointerId); setPtt(true); };
-  c.talk.b.onpointerup = c.talk.b.onpointercancel = () => setPtt(false);
+  c.talk.b.onpointerdown = e => {
+    c.talk.b.setPointerCapture(e.pointerId); setPtt(true);
+    for (const up of ["pointerup", "pointercancel"]) addEventListener(up, () => setPtt(false), { once: true }); // pencerede: basılıyken sahne kapanırsa mikrofon açık kalmasın
+  };
   c.talk.b.oncontextmenu = e => e.preventDefault();
   const bar = h("div.vs-bar", { role: "toolbar", "aria-label": "Ses denetimleri" }, c.mic.el, c.talk.el, c.deaf.el, c.cam.el, c.screen.el, h("i.vs-sep"), c.react.el, c.board.el, c.watch.el, c.more.el, h("i.vs-sep"), c.size.el, c.full.el, c.leave.el);
   const live = [board, floats, info, notice, bar], el = h("section.voice-stage", { "aria-label": "Ses sahnesi" });

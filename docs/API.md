@@ -2,7 +2,7 @@
 
 Sunucu tek doğruluk kaynağıdır. HTTP istekleri durumu değiştirir, sonuç WebSocket ile **ilgili herkese (isteği yapan dahil)** yayınlanır.
 Kimlikler zamana göre sıralı tam sayılardır (`id > last_read_id` = okunmamış). Zamanlar ms. Hata: HTTP 4xx + `{"detail": "Türkçe mesaj"}`.
-Kimlik doğrulama: `scord_session` HttpOnly çerezi. Dosyalar yalnızca `/uploads/...` adresleriyle, önce `POST /api/uploads` ile gönderilir.
+Kimlik doğrulama: `scord_session` HttpOnly çerezi. JSON gövdesi en çok 1 MB. Dosyalar yalnızca `/uploads/...` adresleriyle, önce `POST /api/uploads` ile gönderilir.
 
 ## Biçimler
 
@@ -80,11 +80,11 @@ Paylaşım bağlantıları: `/i/KOD` sunucu daveti, `/u/kullanici` arkadaş ekle
 
 ## WebSocket `/ws`: `{"t":ad,"d":veri}`
 
-Bağlanınca `ready {me,servers:[Server],dms:[Channel],relations:[{kind:friend|in|out|blocked,since,user}],unseen:n,voice:{channelId:[VoiceState]}}`. Kapanış kodu 4001 = oturum yok.
+Bağlanınca `ready {me,servers:[Server],dms:[Channel],relations:[{kind:friend|in|out|blocked,since,user}],unseen:n (arkadaşlık istekleri hariç),voice:{channelId:[VoiceState]}}`. Kapanış kodları: 4001 = oturum yok ya da kapatıldı, 1009 = ileti 128 bin karakteri aştı, 1013 = istemci yetişemedi ya da 20'den fazla bağlantısı var. `rtc` dışındaki istemci olayları en çok 4096 karakterdir.
 
 ### Sunucudan
-- `message {message,nonce,server_id}` · `message_update Message` · `message_delete {id,channel_id,thread_id}` · `reaction {message_id,channel_id,reactions}` · `typing {channel_id,thread_id,user}` · `read {channel_id,last_read_id,mentions}` (kendi cihazlarına) · `dm_read {channel_id,user_id,last_read_id}` (özel sohbette karşı taraf okudu) · `mention {channel_id,mentions}` (yeni okunmamış bahsetme sayısı)
-- `user_update User` · `me_update Me` · `relation {user,kind|null,since}` · `notification Notification`
+- `message {message,nonce,server_id}` · `message_update Message` · `message_delete {id,channel_id,thread_id,last_message_id}` · `reaction {message_id,channel_id,reactions}` · `typing {channel_id,thread_id,user}` · `read {channel_id,last_read_id,mentions}` (kendi cihazlarına) · `dm_read {channel_id,user_id,last_read_id}` (özel sohbette karşı taraf okudu) · `mention {channel_id,mentions}` (yeni okunmamış bahsetme sayısı)
+- `user_update User` · `me_update Me` · `relation {user,kind|null,since}` · `notification Notification` · `seen null` (bildirimler başka sekmede okundu)
 - `server_add Server` · `server_update {id, ...değişen alanlar}` · `server_remove {id,reason: left|kicked|banned|deleted}` · `server_refresh Server` (rol/yetki/kanal görünürlüğü değişince kişiye özel tam hal)
 - `channel_create Channel` · `channel_update Channel` · `channel_delete {id,server_id}` (özel sohbetler için de; oluşturma kişiye özel haldedir) · `channels_order {server_id,items:[{id,category,position}]}`
 - `member_add {server_id,member}` · `member_update {server_id,member}` · `member_remove {server_id,user_id}` · `emojis {server_id,emojis}`
@@ -94,7 +94,7 @@ Bağlanınca `ready {me,servers:[Server],dms:[Channel],relations:[{kind:friend|i
 
 ### İstemciden
 - `ping any` · `idle bool` · `typing {channel_id,thread_id?}`
-- `voice_join {channel_id,muted,deaf}` · `voice_leave` · `voice_state {muted?,deaf?,video?,screen?}` · `voice_mod {user_id,action:mute|unmute|kick|move,channel_id?}` · `rtc {to,data}` (yalnızca aynı ses kanalındakiler) · `sound {sound}` · `voice_emoji {emoji}` · `call_decline {channel_id}`
+- `voice_join {channel_id,muted,deaf,session?}` (`session`: kopunca geri dönerken önceki `voice_joined` değeri; bu arada başka cihazdan katılındıysa `voice_kicked elsewhere` gelir) · `voice_leave` · `voice_state {muted?,deaf?,video?,screen?}` · `voice_mod {user_id,action:mute|unmute|kick|move,channel_id?}` · `rtc {to,data}` (yalnızca aynı ses kanalındakiler) · `sound {sound}` · `voice_emoji {emoji}` · `call_decline {channel_id}`
 - `watch {action: add|play|pause|seek|skip|remove|stop, url?,title?,pos?,index?}`. `state={queue:[{id,title,by:User}],index,playing,pos(sn),at(ms)}`; geçerli konum = playing ? pos + (sunucu_şimdi-at)/1000 : pos. Sunucu saati farkı `now` alanından bulunur.
 
 Bir kullanıcı aynı anda tek ses kanalındadır ve tek bağlantıdan konuşur; ikinci sekmeden katılırsa ilki `voice_kicked elsewhere` alır.

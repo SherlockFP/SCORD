@@ -30,6 +30,7 @@ export function openNotification(n, anchor) {
   if (d.channel_id) return channel(d.channel_id) ? goChannel(d.channel_id, d.message_id) : oops(new Error("Bu kanala artık erişemiyorsun."));
   if (d.post_id) return go(`gonderi/${d.post_id}`);
   if (d.story_id) return openStory(d.story_id).catch(oops);
+  if (d.server_id && !S.servers.has(d.server_id)) return oops(new Error("Bu sunucuda artık değilsin."));
   if (n.kind === "event") return go(`s/${d.server_id}/etkinlikler`);
   if (n.kind === "level") return go(`s/${d.server_id}/siralama`);
   if (n.actor) openProfile(n.actor.id, anchor);
@@ -68,7 +69,7 @@ registerView("inbox", el => {
     items.forEach(append);
   };
   const append = n => { const day = dayOf(n.created_at); (group(day) || list.appendChild(section(day))).append(row(n)); };
-  const seen = () => { if (S.unseen && !document.hidden) api.post("/notifications/seen").then(() => { S.unseen = 0; emit("seen"); }).catch(oops); };
+  const seen = () => { if ((S.unseen || items.some(n => !n.seen)) && !document.hidden) api.post("/notifications/seen").then(() => { items.forEach(n => { n.seen = true; }); S.unseen = 0; emit("seen"); }).catch(oops); };
   async function load() {
     if (loading) return; loading = true;
     fill(tail, spinner());
@@ -79,7 +80,7 @@ registerView("inbox", el => {
       items.push(...d.items); more = d.more; fill(tail);
       if (first) draw(); else d.items.forEach(append);
       if (first) seen();
-    } catch (e) { fill(tail, h("p.muted", null, e.message), button("Tekrar dene", load, { kind: "small" })); more = false; }
+    } catch (e) { fill(tail, h("div.post-none", null, h("p.muted", null, e.message), button("Tekrar dene", load, { kind: "small" }))); more = false; }
     finally { loading = false; }
   }
   const watcher = new IntersectionObserver(e => { if (e[0].isIntersecting && more) load(); }, { root: page, rootMargin: "400px" });
@@ -94,7 +95,11 @@ registerView("inbox", el => {
       else { const day = dayOf(n.created_at); let s = group(day); if (!s) list.prepend(s = section(day)); s.firstChild.after(row(n, true)); }
       seen();
     }),
-    on("relation", d => list.querySelectorAll(`[data-actor="${d.user.id}"]`).forEach(r => { const n = items.find(i => i.kind === "friend_request" && i.actor?.id === d.user.id); if (n) r.replaceWith(row({ ...n, seen: true })); })),
+    on("relation", d => {
+      const asked = i => i.kind === "friend_request" && i.actor?.id === d.user.id; if (!items.some(asked)) return;
+      if (!d.kind) items = items.filter(i => !asked(i)); // geri çekilen ya da reddedilen istek listede kalmaz
+      draw();
+    }),
   ];
   document.addEventListener("visibilitychange", seen);
   return () => { alive = false; watcher.disconnect(); offs.forEach(f => f()); document.removeEventListener("visibilitychange", seen); };

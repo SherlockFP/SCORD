@@ -79,14 +79,14 @@ on("ready", () => {
   S.route = parse();
   putUser(S.me);
   if (!shell) shell = mountShell(app);
-  else emit("route", S.route); // yeniden bağlanınca açık görünüm eksik olanı baştan alır
+  else if (!["friends", "home"].includes(S.route.name)) emit("route", S.route); // yeniden bağlanınca açık görünüm eksik olanı baştan alır; bu ikisi "ready" ile kendini tazeler, yazılan yazı silinmesin
 });
 on("unauthorized", () => { disconnect(); S.me = null; authScreen(); });
 on("error", d => toast(d.message, { kind: "error" }));
 
 export async function logout() {
   await api.post("/auth/logout");
-  localStorage.removeItem("scord_look");
+  localStorage.removeItem("scord_look"); localStorage.removeItem("scord_drafts");
   location.hash = ""; location.reload();
 }
 

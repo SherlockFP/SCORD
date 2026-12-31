@@ -96,7 +96,7 @@ def messages(rs) -> list[dict]:
         return users[uid]
 
     reacts: dict[int, dict] = {}
-    for r in db.rows(f"SELECT * FROM reactions WHERE message_id IN ({marks}) ORDER BY at", *ids):
+    for r in db.rows(f"SELECT * FROM reactions WHERE message_id IN ({marks}) ORDER BY at, emoji, user_id", *ids):
         reacts.setdefault(r["message_id"], {}).setdefault(r["emoji"], []).append(r["user_id"])
     votes: dict[int, dict] = {}
     for r in db.rows(f"SELECT * FROM poll_votes WHERE message_id IN ({marks})", *ids):
@@ -154,5 +154,5 @@ def bootstrap(u) -> dict:
     dm_list = dms(uid)
     seen = [c["id"] for s in servers for c in s["channels"]] + [c["id"] for c in dm_list]
     return {"me": me(u), "servers": servers, "dms": dm_list, "relations": relations(uid),
-            "unseen": db.val("SELECT count(*) FROM notifications WHERE user_id=? AND seen=0", uid),
+            "unseen": db.val("SELECT count(*) FROM notifications WHERE user_id=? AND seen=0 AND kind<>'friend_request'", uid),  # istekler relations ile sayılır
             "voice": {cid: voice.states(cid) for cid in seen if voice.rooms.get(cid)}}

@@ -46,6 +46,10 @@ CREATE TABLE IF NOT EXISTS member_roles(
 CREATE TABLE IF NOT EXISTS bans(
   server_id INTEGER NOT NULL REFERENCES servers ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
   reason TEXT NOT NULL DEFAULT '', by_id INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(server_id, user_id)) WITHOUT ROWID;
+-- Susturulmuşken ayrılanın kalan süresi: çıkıp girmek susturmayı kaldırmaz.
+CREATE TABLE IF NOT EXISTS timeouts(
+  server_id INTEGER NOT NULL REFERENCES servers ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+  until INTEGER NOT NULL, PRIMARY KEY(server_id, user_id)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS emojis(
   id INTEGER PRIMARY KEY, server_id INTEGER NOT NULL REFERENCES servers ON DELETE CASCADE, name TEXT NOT NULL, url TEXT NOT NULL,
   UNIQUE(server_id, name));
@@ -76,6 +80,7 @@ CREATE INDEX IF NOT EXISTS channel_members_user ON channel_members(user_id);
 CREATE TABLE IF NOT EXISTS reads(
   user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, channel_id INTEGER NOT NULL REFERENCES channels ON DELETE CASCADE,
   last_id INTEGER NOT NULL DEFAULT 0, mentions INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(user_id, channel_id)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS reads_channel ON reads(channel_id);
 
 -- kind: text | system | poll | game | voice. thread_id: konu başlığını açan mesaj.
 CREATE TABLE IF NOT EXISTS messages(
@@ -83,6 +88,8 @@ CREATE TABLE IF NOT EXISTS messages(
   author_id INTEGER, content TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'text',
   reply_to INTEGER, thread_id INTEGER, attachments TEXT NOT NULL DEFAULT '[]', meta TEXT NOT NULL DEFAULT '{}',
   edited_at INTEGER, pinned INTEGER NOT NULL DEFAULT 0);
+-- Gönderim anahtarı → mesaj: yanıtı kaybolan istek sunucu yeniden başlasa da ikinci kez yazılmaz.
+CREATE TABLE IF NOT EXISTS sent(key TEXT PRIMARY KEY, message_id INTEGER NOT NULL) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS messages_channel ON messages(channel_id, id);
 CREATE INDEX IF NOT EXISTS messages_thread ON messages(thread_id, id) WHERE thread_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS messages_pinned ON messages(channel_id) WHERE pinned = 1;
@@ -110,6 +117,7 @@ CREATE TABLE IF NOT EXISTS uploads(
 CREATE TABLE IF NOT EXISTS relations(
   user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, target_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
   kind TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(user_id, target_id)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS relations_target ON relations(target_id, kind);
 CREATE TABLE IF NOT EXISTS notes(
   user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, target_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
   text TEXT NOT NULL, PRIMARY KEY(user_id, target_id)) WITHOUT ROWID;
@@ -155,6 +163,7 @@ def connect(path=None):
     for pragma in ("journal_mode=WAL", "synchronous=NORMAL", "foreign_keys=ON", "busy_timeout=5000", "cache_size=-32000"):
         con.execute(f"PRAGMA {pragma}")
     con.executescript(SCHEMA)
+    con.execute("DELETE FROM sent WHERE message_id < (SELECT max(message_id) FROM sent) - ?", (7 * 86400_000 << 10,))  # bir haftadan eskiler
 
 
 def rows(sql, *args):

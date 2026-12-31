@@ -72,6 +72,13 @@ on("user_update", u => document.querySelectorAll(`.avatar[data-user="${u.id}"] >
 // ── Bildirim balonu ──
 const toasts = h("div.toasts", { popover: "manual", role: "status", "aria-live": "polite" });
 document.body.append(toasts);
+const topLayer = () => [...document.querySelectorAll("dialog[open]")].at(-1) || document.body;
+/** Balonları en üstteki pencerenin içine alır: açık modal dışındaki her şey tarayıcıca tıklanamaz kılınır. */
+function liftToasts() {
+  if (toasts.parentElement !== topLayer()) { for (const t of toasts.children) t.style.animation = "none"; topLayer().append(toasts); } // giriş canlandırması yinelenmesin
+  if (toasts.matches(":popover-open")) toasts.hidePopover();
+  if (toasts.children.length) toasts.showPopover();
+}
 export function toast(message, { kind = "info", action, ms = 4500, avatar: u, title } = {}) {
   const el = h("div.toast", { class: kind },
     u ? avatar(u, 36) : icon({ info: "info", ok: "circle-check", error: "triangle-alert" }[kind] || "info"),
@@ -83,8 +90,7 @@ export function toast(message, { kind = "info", action, ms = 4500, avatar: u, ti
   }
   el.append(iconButton("x", "Kapat", e => { e.stopPropagation(); close(); }, { class: "small" }));
   toasts.append(el);
-  if (toasts.matches(":popover-open")) toasts.hidePopover();
-  toasts.showPopover(); // açık modalın da üstünde görünsün
+  liftToasts();
   while (toasts.children.length > 4) toasts.firstChild.remove();
   setTimeout(close, ms);
   return close;
@@ -102,17 +108,25 @@ export const busy = fn => async function (e) {
 /** Açar ve {el, body, close} döndürür. actions: [{label, kind, run}] — run false döndürürse açık kalır. */
 export function modal({ title, subtitle, body, actions = [], size = "", onclose, bare = false }) {
   const close = () => { if (!dlg.open || dlg.classList.contains("out")) return; dlg.classList.add("out"); setTimeout(() => dlg.close(), 160); };
+  const first = new Map(); // yazı alanı → pencere açıldığındaki metni
+  /** Dışarı tıklama, Esc ve çarpı. Yazılmış metin sorulmadan atılmaz; bare pencereler kendi taslağını yönetir. */
+  const dismiss = async () => {
+    const typed = !bare && [...first].some(([i, v]) => i.isConnected && i.value.trim() && i.value !== v);
+    if (!typed || await confirmBox({ title: "Yazdıkların silinsin mi?", body: "Pencereyi kapatırsan yazdıkların kaybolur.", label: "Sil ve kapat", danger: true })) close();
+  };
   const bodyEl = h("div.modal-body", null, body);
   const foot = actions.length ? h("footer", null, actions.map(a => button(a.label, busy(async () => { if (await a.run?.() !== false) close(); }), { kind: a.kind || "", icon: a.icon }))) : null;
   const dlg = h("dialog.modal", { class: size, "aria-label": title || "Pencere",
-    oncancel: e => { if (e.target === dlg) { e.preventDefault(); close(); } },
-    onclose: e => { if (e.target === dlg) { dlg.remove(); onclose?.(); } },
-    onpointerdown: e => { if (e.target === dlg) close(); } },
+    oncancel: e => { if (e.target === dlg) { e.preventDefault(); dismiss(); } },
+    onclose: e => { if (e.target === dlg) { const held = dlg.contains(toasts); dlg.remove(); if (held) liftToasts(); onclose?.(); } },
+    onfocusin: e => { if (!first.has(e.target) && e.target.matches("textarea, input:not([type])")) first.set(e.target, e.target.value); },
+    onpointerdown: e => { if (e.target === dlg) dismiss(); } },
     h("div.modal-card", null,
-      bare ? null : h("header", null, h("div", null, h("h2", null, title), subtitle && h("p", null, subtitle)), iconButton("x", "Kapat", close)),
+      bare ? null : h("header", null, h("div", null, h("h2", null, title), subtitle && h("p", null, subtitle)), iconButton("x", "Kapat", dismiss)),
       bodyEl, foot));
   document.body.append(dlg);
   dlg.showModal();
+  if (toasts.children.length) liftToasts();
   return { el: dlg, body: bodyEl, close };
 }
 export function confirmBox({ title, body, label = "Onayla", danger = false }) {
@@ -183,7 +197,7 @@ function place(el, x, y, { above = false } = {}) {
 /** Kutuyu anchor (öğe ya da olay) yanında açar. side: bottom|top|right|left. {el, close} döndürür. */
 export function popover(anchor, content, { side = "bottom", class: cls = "", onclose } = {}) {
   const box = h("div.popover", { popover: "auto", class: cls }, content);
-  ((anchor instanceof Element && anchor.closest("dialog[open], .popover:popover-open")) || [...document.querySelectorAll("dialog[open]")].at(-1) || document.body).append(box);
+  ((anchor instanceof Element && anchor.closest("dialog[open], .popover:popover-open")) || topLayer()).append(box);
   box.addEventListener("toggle", e => { if (e.newState === "closed") { box.remove(); onclose?.(); } });
   box.showPopover();
   const b = { width: box.offsetWidth, height: box.offsetHeight };
@@ -257,4 +271,7 @@ export function ago(ms) {
 }
 export const fileSize = n => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`;
 export const duration = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-export const copy = async (value, message = "Kopyalandı") => { await navigator.clipboard.writeText(value); toast(message, { kind: "ok", ms: 2000 }); };
+export const copy = async (value, message = "Kopyalandı") => {
+  try { await navigator.clipboard.writeText(value); } catch { return void toast(value, { title: "Tarayıcı kopyalamaya izin vermedi", kind: "error", ms: 9000 }); } // https dışında pano kapalıdır
+  toast(message, { kind: "ok", ms: 2000 });
+};

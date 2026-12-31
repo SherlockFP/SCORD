@@ -246,21 +246,24 @@ def legacy_id(nick: str, password: str) -> str:
     return "id_" + (out or "0")
 
 
+def found(nick: str, password: str) -> list:
+    return db.rows("SELECT * FROM legacy_members WHERE legacy_id=?", legacy_id(nick, password))
+
+
 def claim(uid: int, nick: str, password: str):
     """Kayıt sırasında çağrılır; başarısız olması kaydı engellemez."""
-    old = legacy_id(nick, password)
-    found = db.rows("SELECT * FROM legacy_members WHERE legacy_id=?", old)
-    if not found:
+    old, servers = legacy_id(nick, password), found(nick, password)
+    if not servers:
         return
     try:
         with db.tx():
-            for r in found:
+            for r in servers:
                 _claim_server(uid, old, r)
             db.run("DELETE FROM legacy_members WHERE legacy_id=?", old)
     except Exception:
         log.exception("Eski kimlik bağlanamadı: %s", uid)
         return
-    for r in found:
+    for r in servers:
         hub.push(hub.server_users(r["server_id"]), "member_add",
                  {"server_id": r["server_id"], "member": views.member(member(r["server_id"], uid))}, skip=uid)
 

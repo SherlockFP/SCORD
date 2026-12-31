@@ -93,9 +93,9 @@ export function watchPlayer() {
       if (++stuck === 6) say(button("Videoyu başlat", () => { stuck = 0; say(); player.playVideo(); }, { kind: "primary", icon: "play" })); // tarayıcı otomatik oynatmayı engelledi
     } else if (s.playing) { if (stuck >= 6 && st === YTS.PLAYING) say(); stuck = 0; }
     else if (st === YTS.PLAYING || st === YTS.BUFFERING) player.pauseVideo();
-    // 0,25 sn üstü kaymada atlanır. Atlamanın kendisi de zaman aldığından bir sonrakinde o kadar ileri hedeflenir.
+    // 0,25 sn üstü kaymada atlanır (biten video da: aynı video sırada iki kez olabilir ya da biri geri sarmıştır). Atlamanın kendisi de zaman aldığından bir sonrakinde o kadar ileri hedeflenir.
     const drift = at - want;
-    if (Math.abs(drift) > .25 && st !== YTS.BUFFERING && st !== YTS.ENDED && (changed || Date.now() - seekAt > 2500) && (!len || want < len - 1)) {
+    if (Math.abs(drift) > .25 && st !== YTS.BUFFERING && (changed || Date.now() - seekAt > 2500) && (!len || want < len - 1)) {
       if (s.playing && Date.now() - seekAt < 6000 && Math.abs(drift) < 3) lead = Math.min(2, Math.max(0, lead - drift));
       player.seekTo(want + (s.playing ? lead : 0), true); seekAt = Date.now();
     }

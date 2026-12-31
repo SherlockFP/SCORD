@@ -54,12 +54,14 @@ export function putUser(u) {
 export const user = id => S.users.get(id) || { id, name: "Bilinmeyen", username: "?", accent: "#8a8f98", status: "offline", custom: { emoji: "", text: "" } };
 
 export const memberOf = (serverId, userId) => S.members.get(serverId)?.get(userId);
+/** Rol rengini temada okunur açıklığa çeker (metin için). */
+export const readable = c => c ? `oklch(from ${c} clamp(var(--name-min), l, var(--name-max)) c h)` : "";
 /** Sunucudaki görünen ad ve renk (rütbeli ilk renkli rol). */
 export function display(u, serverId) {
   const fresh = user(u.id).username === "?" ? u : user(u.id);
   const m = serverId && memberOf(serverId, u.id);
   const role = m && S.servers.get(serverId)?.roles.find(r => r.color && m.roles.includes(r.id));
-  return { ...fresh, name: m?.nick || fresh.name, color: role?.color || "" };
+  return { ...fresh, name: m?.nick || fresh.name, color: readable(role?.color) };
 }
 
 export const dmPeer = ch => ch.members?.find(m => m.id !== S.me.id) || ch.members?.[0];
@@ -96,3 +98,7 @@ export function setPref(key, value) {
     if (flying === settings) flying = {};
   }, 500);
 }
+// Beklerken sayfa kapanırsa son değişiklik yitmesin
+addEventListener("pagehide", () => {
+  if (Object.keys(pending).length) fetch("/api/me", { method: "PATCH", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ settings: pending }) }).catch(() => {});
+});

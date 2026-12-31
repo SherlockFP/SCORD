@@ -38,6 +38,7 @@ export function configure() {
 export async function prepare() {
   const ctx = ac();
   dest ||= new MediaStreamAudioDestinationNode(ctx);
+  if (!navigator.mediaDevices?.getUserMedia) return configure(); // https değil: worklet de yoktur, yalnızca dinlenir
   if (FAST) {
     if (!gate) { gate = new Worker("/static/js/voice/gate-worker.js", { type: "module" }); gate.onmessage = heard; }
   } else {

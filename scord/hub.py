@@ -10,8 +10,8 @@ QUEUE = 512
 
 
 class Conn:
-    def __init__(self, uid: int, ws):
-        self.uid, self.ws, self.queue, self.idle = uid, ws, asyncio.Queue(QUEUE), False
+    def __init__(self, uid: int, ws, session: str):
+        self.uid, self.ws, self.session, self.queue, self.idle = uid, ws, session, asyncio.Queue(QUEUE), False
         self.dead = False
 
     def send(self, t: str, d=None):

@@ -69,12 +69,14 @@ async def notifications(me: Me, before: Before = (1 << 53) - 1):
 @api.post("/notifications/seen")
 async def notifications_seen(me: Me):
     db.run("UPDATE notifications SET seen=1 WHERE user_id=? AND seen=0", me["id"])
+    hub.push([me["id"]], "seen")
     return {"ok": True}
 
 
 @api.delete("/notifications")
 async def clear_notifications(me: Me):
     db.run("DELETE FROM notifications WHERE user_id=?", me["id"])
+    hub.push([me["id"]], "seen")
     return {"ok": True}
 
 
@@ -111,6 +113,11 @@ def _birthday(value: str) -> str:
         fail(422, "Geçersiz doğum günü.")
 
 
+def _depth(value) -> int:
+    items = value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()
+    return 1 + max(map(_depth, items), default=0)
+
+
 @api.patch("/me")
 async def patch_me(body: MePatch, me: Me):
     uid, sent = me["id"], body.model_fields_set
@@ -135,7 +142,12 @@ async def patch_me(body: MePatch, me: Me):
     for field in sent & {"status", "dm_policy"}:
         cols[field] = getattr(body, field)
     if "settings" in sent:
-        cols["settings"] = json.dumps(json.loads(me["settings"]) | body.settings, ensure_ascii=False)
+        try:
+            if _depth(body.settings) > 10:
+                raise ValueError
+            cols["settings"] = json.dumps(json.loads(me["settings"]) | body.settings, ensure_ascii=False, allow_nan=False)
+        except (ValueError, RecursionError):  # NaN ya da çok derin veri kaydedilirse yanıta çevrilemez, hesap bir daha açılamaz
+            fail(422, "Geçersiz tercih.")
         if len(cols["settings"].encode()) > 32 * 1024:
             fail(422, "Tercihler çok fazla yer kaplıyor.")
     if "activity" in sent:
@@ -327,6 +339,7 @@ async def remove_friend(uid: Id, me: Me):
     if not db.run("DELETE FROM relations WHERE kind<>'blocked' AND ((user_id=?1 AND target_id=?2) OR (user_id=?2 AND target_id=?1))",
                   me["id"], uid).rowcount:
         fail(404, "Bu kişiyle arkadaşlığın ya da bekleyen isteğin yok.")
+    db.run("DELETE FROM notifications WHERE kind='friend_request' AND ((user_id=?1 AND actor_id=?2) OR (user_id=?2 AND actor_id=?1))", me["id"], uid)
     _push_relation(uid, me["id"])
     _push_relation(me["id"], uid)
     return {"ok": True}

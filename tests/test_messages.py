@@ -40,6 +40,8 @@ class Messages(Base):
             got = a.wait("message")
             self.assertEqual((got["message"]["id"], got["nonce"], got["server_id"]), (m["id"], "n1", self.sid))
             self.assertNotIn("message", names(d.drain()))
+        db.connect(db.con.execute("PRAGMA database_list").fetchone()[2])  # yeniden başlatma
+        self.assertEqual(self.send(self.owner, "selam", nonce="n1")["id"], m["id"])
         for call in (lambda: self.send(self.dis, code=404), lambda: self.dis.get(f"/channels/{self.ch}/messages", 404),
                      lambda: self.dis.patch(f"/messages/{m['id']}", {"content": "x"}, 404), lambda: self.dis.delete(f"/messages/{m['id']}", code=404),
                      lambda: self.dis.put(f"/messages/{m['id']}/reactions/{quote('👍')}", code=404), lambda: self.dis.get(f"/messages/{m['id']}/edits", 404),
@@ -100,7 +102,7 @@ class Messages(Base):
         self.assertEqual(self.history(self.ali, other, thread=ids[0])["messages"], [])
         with self.ali.ws() as a:
             self.owner.delete(f"/messages/{ids[0]}")
-            self.assertEqual(a.wait("message_delete"), {"id": ids[0], "channel_id": self.ch, "thread_id": None})
+            self.assertEqual(a.wait("message_delete"), {"id": ids[0], "channel_id": self.ch, "thread_id": None, "last_message_id": ids[-1]})
         self.assertEqual(db.val("SELECT count(*) FROM messages WHERE thread_id=?", ids[0]), 0)
 
     def test_edit_delete_permissions(self):

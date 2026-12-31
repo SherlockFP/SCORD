@@ -77,13 +77,14 @@ _hits: dict[str, list[float]] = {}
 def limit(key: str, count: int, seconds: float):
     """Pencere içinde en fazla `count` istek; aşılırsa 429."""
     t = time.monotonic()
-    if len(_hits) > 20_000:
-        _hits.clear()
     hits = [h for h in _hits.get(key, ()) if t - h < seconds]
     if len(hits) >= count:
         fail(429, f"Biraz yavaş! {max(1, round(seconds - (t - hits[0])))} saniye sonra tekrar dene.")
     hits.append(t)
-    _hits[key] = hits
+    _hits.pop(key, None)
+    _hits[key] = hits  # sona geçer: yer açmak gerekirse en uzun süredir kullanılmayan silinir
+    if len(_hits) > 20_000:
+        del _hits[next(iter(_hits))]
 
 
 # ── Yetkiler ──────────────────────────────────────────────────────────────
@@ -181,6 +182,12 @@ def channel(channel_id: int, user_id: int, bit: int = 0):
     return ch, p
 
 
+def same_origin(headers) -> bool:
+    """Origin yoksa (tarayıcı dışı istemci) serbest; varsa bu sunucunun adresi olmalı."""
+    origin = headers.get("origin")
+    return not origin or origin.partition("://")[2] == headers.get("host")
+
+
 def audit(server_id: int, actor_id: int, action: str, detail: str = ""):
     db.insert("audit", id=new_id(), server_id=server_id, actor_id=actor_id, action=action, detail=detail[:500])
 
@@ -189,8 +196,11 @@ def audit(server_id: int, actor_id: int, action: str, detail: str = ""):
 _UPLOAD = re.compile(r"/uploads/([A-Za-z0-9_-]+\.[a-z0-9]{1,8})")
 
 
+_BIDI = re.compile("[\u202a-\u202e\u2066-\u2069]")  # yazı yönünü zorlayan karakterler: adın yanındaki arayüz metnini de ters çevirir
+
+
 def text(value, max_len: int, label: str = "Metin", required: bool = True) -> str:
-    value = (value or "").strip()
+    value = _BIDI.sub("", value or "").strip()
     if required and not value:
         fail(422, f"{label} boş olamaz.")
     if len(value) > max_len:

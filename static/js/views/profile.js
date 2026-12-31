@@ -167,7 +167,7 @@ export function profileCard(id, { close = () => {}, full = false, onsize = () =>
     onsize();
   };
   offs.push(on("user_update", u => { if (u.id === id) { Object.assign(p, u); drawTop(); } }),
-    on("relation", d => { if (d.user.id === id) { drawTop(); drawTools(); drawFriend(); } }),
+    on("relation", d => { if (d.user.id === id) { drawTop(); drawTools(); drawFriend(); const send = el.querySelector(".pf-send"); if (send) send.hidden = d.kind === "blocked"; } }),
     on("member_update server_update server_refresh", d => { if ((d.server_id || d.id) === sid && loaded) { drawTop(); drawRoles(); } }));
   drawTop(); drawTools(); drawFriend(); load();
   const el = h("div.pf", { class: full ? "full" : "", onclick: e => { const t = e.target.closest("[data-profile]"); if (t) { close(); openProfile(+t.dataset.profile); } } }, cover, h("div.pf-top", null, face, tools), head, body);

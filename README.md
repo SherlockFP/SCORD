@@ -29,13 +29,14 @@ Sonra `http://localhost:8000`. Mikrofon ve kamera yalnızca `localhost` ya da **
 | `SCORD_TURN_URLS`, `SCORD_TURN_USERNAME`, `SCORD_TURN_CREDENTIAL` | TURN sunucusu. Bazı mobil ve kurumsal ağlarda ses için şarttır. |
 | `SCORD_STUN_URLS` | Varsayılan Google STUN yerine kullanılacak adresler |
 | `SCORD_GIPHY_KEY` | GIF aramasını açar; yoksa GIF sekmesi görünmez |
+| `SCORD_IP_HEADER` | Giriş ve kayıt denemeleri adres başına sınırlıdır. Bir vekil sunucunun arkasındaysanız, istemci adresini **her istekte kendisi yazan** başlığın adı (nginx, Caddy: `X-Forwarded-For`, son adres alınır; Cloudflare: `CF-Connecting-IP`). Render'da kendiliğinden ayarlıdır. Vekil yoksa boş bırakın: istemci bu başlığı uydurabilir. Vekil varken boş kalırsa herkes aynı adresten görünür; sınırlar kimse kilitlenmesin diye on kat gevşer. |
 | `SCORD_DATABASE_FILE` | Eski sürümün `rooms.json` dosyası |
 
 **Render gibi servislerde kalıcı disk bağlayın** ve `SCORD_DB` ile `SCORD_UPLOADS` değerlerini o diske verin; yoksa her yeniden başlatmada hesaplar ve mesajlar silinir. Tek süreç çalıştırın (`--workers` kullanmayın).
 
 ## Eski sürümden geçiş
 
-İlk açılışta `rooms.json` içeri aktarılır, dosyaya dokunulmaz. Eski ad ve parolanızla kayıt olursanız sunucularınız ve mesajlarınız hesabınıza bağlanır. Eski kimlikler zayıf olduğu için bunu herkese açmadan önce yapın. Tarayıcıda duran eski özel mesajlar aktarılmaz.
+İlk açılışta `rooms.json` içeri aktarılır, dosyaya dokunulmaz. Eski ad ve parolanızla kayıt olursanız sunucularınız ve mesajlarınız hesabınıza bağlanır. Yalnızca bu hesaplarda parola 8 karakterden kısa olabilir; girdikten sonra değiştirin. Eski kimlikler zayıf olduğu için bunu herkese açmadan önce yapın. Tarayıcıda duran eski özel mesajlar aktarılmaz.
 
 ## Sınırlar
 

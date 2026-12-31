@@ -67,6 +67,19 @@ class VoiceTest(ApiTest):
             w1.drain()
             self.assertEqual([s["muted"] for s in voice.states(vc)], [False])
 
+    def test_resume_does_not_steal(self):
+        a, b = User(self), User(self)
+        _, vc, _ = self.server(a, b)
+        with a.ws() as old, a.ws() as phone, b.ws() as wb:
+            first = self.join(old, vc)["session"]
+            self.assertEqual(self.join(old, vc, session=first)["peers"], [])  # kısa kopma: geri döner
+            self.assertIsNone(old.wait("watch")["state"])
+            second = self.join(phone, vc)["session"]
+            old.wait("voice_kicked")
+            old.send("voice_join", {"channel_id": vc, "muted": False, "deaf": False, "session": first})
+            self.assertEqual(old.wait("voice_kicked"), {"reason": "elsewhere", "channel_id": vc})
+            self.assertEqual(voice.rooms[vc][a.id]["session"], second)
+
     def test_permissions(self):
         a, b, c = User(self), User(self), User(self)
         sid, vc, _ = self.server(a, b, c)

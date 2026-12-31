@@ -32,6 +32,7 @@
 .tile-name { position: absolute; left: 8px; bottom: 8px; display: flex; align-items: center; gap: 5px; max-width: calc(100% - 16px); padding: 4px 9px; border-radius: 8px; background: color-mix(in oklab, var(--bg) 78%, transparent); color: var(--text); font-size: 13px; font-weight: 600; } .tile-name .icon { color: var(--danger-text); } .tile.t-screen .tile-name .icon { color: var(--accent-text); }
 .tile-tools { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; opacity: 0; transition: opacity calc(.15s * var(--speed)); } .tile:hover .tile-tools, .tile:focus-within .tile-tools { opacity: 1; } .tile-tools .icon-btn { width: 30px; height: 30px; background: color-mix(in oklab, var(--bg) 78%, transparent); color: var(--text); } .tile-tools .icon-btn:hover { background: var(--bg); } .tile:not(.has-video) .on-video { display: none; }
 @media (hover: none) { .tile-tools { opacity: 1; } }
+@container (max-height: 110px) { .tile .avatar { --size: 36px !important; translate: 0 -10px; } .tile-name { left: 6px; bottom: 6px; padding: 2px 7px; font-size: 12px; } }
 @container (max-width: 150px) { .tile-tools { display: none; } .tile-name { left: 4px; bottom: 4px; padding: 2px 6px; font-size: 12px; max-width: calc(100% - 8px); } }
 .tile.t-ring { cursor: default; opacity: .85; } .tile.t-ring .avatar::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--tile); animation: vs-ripple 1.6s ease-out infinite; } @keyframes vs-ripple { to { scale: 1.6; opacity: 0; } }
 [data-motion="az"] .tile.t-ring .avatar::after, [data-motion="az"] .incoming-face::before { animation: none; }
@@ -48,8 +49,8 @@
 .vc[data-state="off"] { background: color-mix(in oklab, var(--danger) 20%, var(--bg-raise)); color: var(--danger-text); } .vc[data-state="on"] { background: color-mix(in oklab, var(--ok) 24%, var(--bg-raise)); color: var(--ok); }
 .vc-mic { box-shadow: inset 0 calc(var(--level) * -44px) 0 color-mix(in oklab, var(--ok) 34%, transparent); }
 .vc-split { display: inline-flex; border-radius: 14px; background: var(--bg-raise); } .vc-split .vc { border-radius: 14px 4px 4px 14px; } .vc-more { width: 22px; border-radius: 4px 14px 14px 4px; display: grid; place-items: center; color: var(--text-3); } .vc-more:hover { color: var(--text); background: var(--hover); }
-.vc-talk { padding: 0 16px; touch-action: none; user-select: none; } .vc-talk.down { background: var(--ok); color: #04130c; }
-.vc-leave { width: 58px; background: var(--danger); color: #260403; } .vc-leave:hover { background: color-mix(in oklab, var(--danger), white 14%); }
+.vc-talk { padding: 0 16px; touch-action: none; user-select: none; } .vc-talk.down { background: var(--ok); color: var(--on-ok); }
+.vc-leave { width: 58px; background: var(--danger); color: var(--on-danger); } .vc-leave:hover { background: color-mix(in oklab, var(--danger), white 14%); }
 .vs-narrow { display: none; }
 @container stage (max-width: 620px) { .vs-wide, .vs-sep { display: none; } .vs-narrow { display: inline-flex; } .vs-bar { gap: 6px; } .vc-leave { width: 48px; } }
 
@@ -68,6 +69,5 @@
 /* ── Gelen arama ── */
 .incoming { position: fixed; inset: 20px 20px auto auto; margin: 0; width: min(300px, 100vw - 24px); display: none; justify-items: center; gap: 4px; padding: 26px 18px 18px; text-align: center; color: var(--text); background: var(--bg-pop); border: 1px solid var(--line-strong); border-radius: 20px; box-shadow: var(--shadow); } .incoming:popover-open { display: grid; animation: toast-in calc(.5s * var(--speed)) var(--spring); } .incoming.out { opacity: 0; scale: .95; transition: all calc(.18s * var(--speed)) ease-in; } .incoming > * { max-width: 100%; }
 .incoming-face { position: relative; margin-bottom: 10px; } .incoming-face::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 3px solid var(--ok); animation: vs-ripple 1.5s ease-out infinite; }
-.incoming-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; margin-top: 16px; } .btn.answer { background: var(--ok); color: #04130c; } .btn.answer:hover:not(:disabled) { background: color-mix(in oklab, var(--ok), white 16%); }
-[data-theme="gun"] :is(.btn.answer, .vc-talk.down) { color: #fff; }
+.incoming-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; margin-top: 16px; } .btn.answer { background: var(--ok); color: var(--on-ok); } .btn.answer:hover:not(:disabled) { background: color-mix(in oklab, var(--ok), white 16%); }
 @media (max-width: 860px) { .incoming { inset: 12px 12px auto; margin: 0 auto; } .voice-stage:where([data-view="live"]) { padding: 40px 10px 10px; } .vs-floats { inset: 40px 10px auto; } .vd-acts .icon-btn { height: 40px; } }

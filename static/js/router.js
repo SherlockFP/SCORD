@@ -6,9 +6,10 @@ const views = new Map();
 export const registerView = (name, render) => views.set(name, render);
 export const getView = name => views.get(name);
 
+const decode = s => { try { return decodeURIComponent(s); } catch { return s; } }; // eksik kopyalanmış adres uygulamayı kilitlemesin
 // Görünüm → adres eşlemesi
 export function parse(hash = location.hash) {
-  const [a, b, c] = hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+  const [a, b, c] = hash.replace(/^#\/?/, "").split("/").map(decode);
   if (a === "k") return { name: "channel", channelId: +b, messageId: c ? +c : null };
   if (a === "s") return { name: { etkinlikler: "events", siralama: "leaderboard" }[c] || "server", serverId: +b };
   if (a === "davet") return { name: "invite", code: b };

@@ -1,7 +1,9 @@
 // Mesaj metni → güvenli DOM. HTML üretilmez; her parça textContent ile yazılır.
-import { S, channel, display, serverOf } from "./store.js";
+import { S, channel, display, readable, serverOf } from "./store.js";
 import { h, icon } from "./ui.js";
 
+// Sondaki noktalama bağlantıya katılmaz; açılıp kapanan ayraç katılır (…/Ankara_(il))
+const LINK = String.raw`https?:\/\/(?:[^\s<>()]|\([^\s<>()]*\))*(?:[^\s<>().,:;"'\]!?]|\([^\s<>()]*\))`;
 const INLINE = [
   [/^`([^`\n]+)`/, m => h("code", null, m[1])],
   [/^\*\*([^]+?)\*\*/, (m, c) => h("strong", null, inline(m[1], c))],
@@ -11,11 +13,11 @@ const INLINE = [
   [/^\*([^\s*](?:[^*]*[^\s*])?)\*/, (m, c) => h("em", null, inline(m[1], c))],
   [/^_([^\s_](?:[^_]*[^\s_])?)_(?![\p{L}\p{N}])/u, (m, c) => h("em", null, inline(m[1], c))],
   [/^<@(\d+)>/, (m, c) => h("button.mention", { type: "button", class: +m[1] === S.me?.id ? "me" : "", "data-profile": m[1] }, "@" + display({ id: +m[1], name: "bilinmeyen" }, c.serverId).name)],
-  [/^<@&(\d+)>/, (m, c) => { const r = S.servers.get(c.serverId)?.roles.find(r => r.id === +m[1]); return h("span.mention", { style: r?.color ? { color: r.color } : {} }, "@" + (r?.name || "silinmiş rol")); }],
+  [/^<@&(\d+)>/, (m, c) => { const r = S.servers.get(c.serverId)?.roles.find(r => r.id === +m[1]); return h("span.mention", { style: r?.color ? { color: readable(r.color) } : {} }, "@" + (r?.name || "silinmiş rol")); }],
   [/^<#(\d+)>/, m => { const ch = channel(+m[1]); return ch ? h("a.mention", { href: `#/k/${ch.id}` }, "#" + ch.name) : h("span.mention", null, "#erişilemeyen-kanal"); }],
   [/^<:([a-z0-9_]{2,24}):(\d+)>/, m => customEmoji(m[1], +m[2])],
   [/^@(everyone|here)\b/, m => h("span.mention.me", null, m[0])],
-  [/^https?:\/\/[^\s<>]+[^\s<>.,:;"')\]!?]/, m => h("a", { href: m[0], target: "_blank", rel: "noopener noreferrer nofollow" }, m[0])],
+  [new RegExp(`^${LINK}`), m => h("a", { href: m[0], target: "_blank", rel: "noopener noreferrer nofollow" }, m[0])],
 ];
 
 /** Sunucu emojisini bulur; silinmiş ya da başka sunucudansa :ad: olarak yazar. */
@@ -91,4 +93,4 @@ export function plain(text) {
 
 const YT = /^https?:\/\/(?:(?:www\.|m\.|music\.)?youtube\.com\/(?:watch\?(?:[^#\s]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/;
 export const youtubeId = url => YT.exec(url)?.[1] || null;
-export const urls = text => [...text.replace(/```[^]*?```|`[^`]*`/g, "").matchAll(/https?:\/\/[^\s<>]+[^\s<>.,:;"')\]!?]/g)].map(m => m[0]);
+export const urls = text => [...text.replace(/```[^]*?```|`[^`]*`/g, "").matchAll(new RegExp(LINK, "g"))].map(m => m[0]);

@@ -118,7 +118,7 @@ on("voice", d => {
 let shownMic = "", talk = 0, warned = false;
 on("voice:me", () => { if (!V.channelId) { present = null; stopRinging(); } if (!V.muted) warned = false; });
 on("voice_kicked", d => {
-  const ch = channel(d.channel_id), called = rang === d.channel_id;
+  const ch = channel(d.channel_id), called = rang === d.channel_id && d.reason === "removed";
   stopRinging();
   if (called) { rang = 0; play("end"); toast(`${ch ? channelName(ch) : "Karşı taraf"} aramayı reddetti.`); }
   else if (d.reason === "elsewhere") toast("Başka bir sekmede ya da cihazda sese katıldın, buradaki bağlantı kapandı.");

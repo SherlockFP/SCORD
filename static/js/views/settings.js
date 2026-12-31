@@ -148,11 +148,11 @@ function profil(el, dirtyMark) {
   const count = h("small.count"), bioIn = input("bio", { maxLength: 500, rows: 4, placeholder: "Neler seversin, neler oynarsın?" });
   const counter = () => { count.textContent = `${bioIn.value.length}/500`; }; bioIn.addEventListener("input", counter); counter();
   const [m0, d0] = (shown("birthday") || "").split("-"), days = [["", "Gün"], ...Array.from({ length: 31 }, (_, i) => [String(i + 1).padStart(2, "0"), i + 1])], months = [["", "Ay"], ...MONTHS.map((m, i) => [String(i + 1).padStart(2, "0"), m])];
-  const birth = () => set("birthday", month.value && day.value ? `${month.value}-${day.value}` : month.value || day.value ? "eksik" : "");
+  const birth = () => set("birthday", month.value || day.value ? `${month.value}-${day.value}` : "");
   const day = select(days, d0 || "", birth), month = select(months, m0 || "", birth); day.ariaLabel = "Doğum günün"; month.ariaLabel = "Doğduğun ay";
   const save = busy(async () => {
     const keys = changed(), body = Object.fromEntries(keys.map(k => [k, draft[k]]));
-    const wrong = "name" in body && !body.name.trim() ? "Görünen ad boş olamaz." : body.birthday === "eksik" ? "Doğum günü için hem gün hem ay seç." : "";
+    const wrong = "name" in body && !body.name.trim() ? "Görünen ad boş olamaz." : /^-|-$/.test(body.birthday) ? "Doğum günü için hem gün hem ay seç." : "";
     if (wrong) return toast(wrong, { kind: "error" });
     for (const k of ["avatar", "banner"]) if (body[k] instanceof File) body[k] = (await api.upload(body[k])).url;
     S.me = { ...S.me, ...await api.patch("/me", body), settings: S.me.settings };
@@ -426,10 +426,11 @@ function hakkinda(el) {
 const RENDER = { hesap, profil, gizlilik, gorunum, ses, bildirim, kisayol, hakkinda };
 
 // ── Pencere ──
-let open = null;
+let open = null, nag = null;
 /** Ayarları açar; açıksa yalnızca bölüme geçer. Bölümler: hesap, profil, gizlilik, gorunum, ses, bildirim, kisayol, hakkinda. */
 export function openSettings(section, again = false) {
   if (open) return open.show(section || "hesap", { again });
+  nag?.(); nag = null;
   let cleanup = null, current = null;
   const body = h("div.set-body"), title = h("h2", { tabIndex: -1 }), scroll = h("div.set-scroll", null, body), results = h("div.set-results", { hidden: true }), links = {};
   const mark = v => links.profil.classList.toggle("dirty", v);
@@ -465,7 +466,7 @@ export function openSettings(section, again = false) {
   const nav = h("nav", { "aria-label": "Ayar bölümleri" }, NAV.map(([group, items]) => h("div.set-group", null, h("small", null, group), items.map(([id, label, ic]) => links[id] = h("button.side-link", { type: "button", onclick: () => show(id) }, icon(ic, 18), h("span.name", null, label), icon("chevron-right", 16))))));
   const m = modal({ title: "Ayarlar", bare: true, size: "full settings", onclose: () => {
     cleanup?.(); open = null;
-    if (changed().length) toast("Profil değişikliklerini kaydetmedin.", { ms: 8000, action: { label: "Geri dön", run: () => openSettings("profil") } });
+    if (changed().length) nag = toast("Profil değişikliklerini kaydetmedin.", { ms: 8000, action: { label: "Geri dön", run: () => openSettings("profil") } });
   } });
   const back = () => { root.dataset.view = "list"; links[current]?.focus(); };
   const root = add(m.body, h("aside.set-nav", null, h("div.set-top", null, h("h2", null, "Ayarlar"), iconButton("x", "Kapat", m.close, { class: "only-narrow" })), h("div.set-search", null, icon("search", 17), search), results, nav),

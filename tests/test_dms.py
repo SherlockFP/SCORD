@@ -54,6 +54,30 @@ class Dms(ApiTest):
         with self.a.ws() as a:
             self.assertNotIn(str(self.b.id), a.ready["dms"][0]["seen"])
 
+    def test_badges_follow_reality(self):
+        """Silinen mesaj, kendi sistem mesajım ve arkadaşlık isteği rozeti şişirmez."""
+        ch = self.a.post("/dms", {"user_ids": [self.b.id]})["id"]
+        ids = [self.a.post(f"/channels/{ch}/messages", {"content": x})["id"] for x in "12"]
+        with self.b.ws() as b:
+            self.a.delete(f"/messages/{ids[1]}")
+            self.assertEqual(b.wait("message_delete")["last_message_id"], ids[0])
+            self.assertEqual(b.wait("mention"), {"channel_id": ch, "mentions": 1})
+            self.a.post("/friends", {"user_id": self.b.id})
+            b.wait("notification")
+            self.b.post("/notifications/seen")
+            b.wait("seen")
+        self.a.delete(f"/friends/{self.b.id}")
+        self.assertEqual(self.b.get("/notifications")["items"], [])
+        befriend(self.a, self.b), befriend(self.a, self.c)
+        g = self.a.post("/dms", {"user_ids": [self.b.id, self.c.id]})["id"]
+        self.a.patch(f"/dms/{g}", {"name": "\u202eEkip"})
+        with self.a.ws() as a:
+            mine = next(c for c in a.ready["dms"] if c["id"] == g)
+            self.assertEqual((mine["name"], mine["last_read_id"]), ("Ekip", mine["last_message_id"]))
+        self.c.post("/friends", {"user_id": self.b.id})
+        with self.b.ws() as b:
+            self.assertEqual(b.ready["unseen"], 0)
+
     def test_policy_and_blocks(self):
         db.update("users", self.b.id, dm_policy="friends")
         self.a.post("/dms", {"user_ids": [self.b.id]}, 403)

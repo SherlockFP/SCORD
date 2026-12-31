@@ -1,5 +1,5 @@
 // Bildirimlerin dışa dönük yüzü: ses, masaüstü bildirimi, uygulama içi balon, sekme başlığı ve simge sayacı.
-import { S, channel, channelName, isMuted, on, pref } from "./store.js";
+import { S, channel, channelName, isMuted, on, pref, relation } from "./store.js";
 import { oops, toast } from "./ui.js";
 import { plain } from "./format.js";
 import { goChannel } from "./router.js";
@@ -30,14 +30,14 @@ const summary = m => m.content.includes(`${location.origin}/#/gonderi/`) ? "Seni
 
 on("message", ({ message: m, server_id }) => {
   // Sunuculardaki bahsetmeler "notification" olayıyla gelir; burada yalnızca özel sohbetler var.
-  if (server_id || m.author.id === S.me.id || m.kind === "system" || quiet() || !pref("notifyDm") || isMuted(m.channel_id) || viewing(m.channel_id)) return;
+  if (server_id || m.author.id === S.me.id || m.kind === "system" || quiet() || !pref("notifyDm") || isMuted(m.channel_id) || viewing(m.channel_id) || relation(m.author.id) === "blocked") return;
   const ch = channel(m.channel_id); if (!ch) return;
   show({ title: ch.kind === "group" ? `${m.author.name}, ${channelName(ch)}` : m.author.name, body: summary(m), who: m.author, tag: `c${ch.id}`, run: () => goChannel(ch.id, m.id) });
 });
 
 on("notification", n => {
   const mention = n.kind === "mention" || n.kind === "reply", d = n.data, ch = channel(d.channel_id);
-  if (quiet() || isMuted(d.channel_id) || isMuted(d.server_id) || viewing(d.channel_id) || (!away() && S.route.name === "inbox")) return;
+  if (quiet() || isMuted(d.channel_id) || isMuted(d.server_id) || viewing(d.channel_id) && (!d.thread_id || document.querySelector(".thread-panel")) || (!away() && S.route.name === "inbox")) return;
   if (mention ? !pref("notifyMention") || (ch && !ch.server_id && pref("notifyDm")) : ["friend_request", "friend_accept", "wave"].includes(n.kind) && !pref("notifyFriends")) return;
   if (n.kind === "post_like") return; // beğeniler yalnızca kutuda birikir
   if (n.kind === "game" && ch && !ch.server_id) return; // oyun mesajı zaten haber verdi
@@ -45,6 +45,12 @@ on("notification", n => {
   const action = n.kind === "friend_request" ? { label: "Kabul et", run: () => accept(n.actor.id).catch(oops) } : n.kind === "wave" ? { label: "Sen de salla", run: () => wave(n.actor.id).catch(oops) } : null;
   const close = show({ title: t.actor?.name || "SCORD", body: t.quote ? `${t.text}: ${t.quote}` : n.kind === "story_reaction" ? `${t.text} ${/^:/.test(d.reaction) ? "" : d.reaction}` : t.text, who: t.actor, tag: `n${n.id}`, run: () => openNotification(n), action, sound: mention ? "mention" : n.kind === "level" ? "success" : "message" });
   if (n.kind === "friend_request" && close) requests.set(n.actor.id, close);
+});
+
+// Kendi isteğiyle ayrılmayan kişi sunucunun neden kaybolduğunu bilsin (silen kişiye ayarlar penceresi söyler)
+on("server_remove", d => {
+  const text = { kicked: "sunucusundan atıldın.", banned: "sunucusundan yasaklandın.", deleted: "sunucusu silindi." }[d.reason];
+  if (text && d.name && !d.mine) toast(`${d.name} ${text}`, { ms: 9000 });
 });
 
 // Yanıtlanan isteğin balonu ekranda kalmaz
@@ -82,4 +88,4 @@ const count = batch(() => {
   for (const s of S.servers.values()) for (const c of s.channels) n += c.mentions || 0;
   if (n !== shown) badge(shown = n);
 }, 80);
-on("ready message read mention prefs dms channel_create channel_delete channel_update server_remove server_refresh", count);
+on("ready message message_delete read mention prefs dms channel_create channel_delete channel_update server_remove server_refresh", count);

@@ -98,7 +98,7 @@ export function activePanel() {
     avatar(b.user, 36), h("span.grow", null, h("b.ellipsis", null, b.user.name), h("small", null, b.days === 0 ? "Bugün" : b.days === 1 ? "Yarın" : `${birthdayText(b.date)}, ${b.days} gün sonra`)),
     button("Kutla", () => birthdayModal(b.user, b.days), { kind: "small", icon: b.days ? null : "cake" })))])).catch(e => console.warn(e)); // doğum günleri olmadan da sütun tamdır
   const later = batch(draw);
-  const offs = [on("voice voice:me", later), on("user_update", u => { if (relation(u.id) === "friend") later(); }), on("relation", d => { later(); if (d.kind === "friend" || !d.kind) loadDays(); })];
+  const offs = [on("voice voice:me ready", later), on("user_update", u => { if (relation(u.id) === "friend") later(); }), on("relation", d => { later(); if (d.kind === "friend" || !d.kind) loadDays(); })];
   draw(); loadDays();
   return { el, destroy: () => { offs.forEach(f => f()); later.cancel(); } };
 }
@@ -128,9 +128,9 @@ registerView("add-friend", (el, { username }) => {
   let u;
   const draw = () => fill(box, avatar(user(u.id), 104, { status: true }), h("h2", null, u.name), h("p.muted", null, "@", u.username),
     u.id === S.me.id ? [h("p", null, "Bu senin bağlantın. Arkadaşına gönder, açınca seni ekleyebilsin."), button("Bağlantını paylaş", shareMe, { kind: "primary", icon: "link" })]
-      : h("div.row", null, friendButton(u.id), button("Mesaj yaz", busy(() => startDM(u.id)), { icon: "message-circle" })));
+      : h("div.row", null, friendButton(u.id), relation(u.id) !== "blocked" && button("Mesaj yaz", busy(() => startDM(u.id)), { icon: "message-circle" })));
   api.get("/users/find", { q: username }).then(list => {
-    u = username.toLowerCase() === S.me.username ? S.me : list.find(x => x.username === username.toLowerCase());
+    u = username.toLowerCase() === S.me.username ? S.me : list.find(x => x.username === username.toLowerCase()) || [...S.users.values()].find(x => x.username === username.toLowerCase() && relation(x.id) === "blocked"); // arama engellileri döndürmez
     if (!u) return fill(box, empty(scene("arama-yok", 180), "Kullanıcı bulunamadı", `@${username} adında bir hesap yok. Bağlantıyı kontrol et.`));
     putUser(u); draw();
   }).catch(e => fill(box, empty(scene("hata", 160), "Yüklenemedi", e.message)));
@@ -140,7 +140,7 @@ registerView("add-friend", (el, { username }) => {
 // ── Görünüm ──
 let tab = null;
 registerView("friends", (el, route) => {
-  tab = route.tab || tab || friendIds("in").length ? "bekleyen" : "cevrimici";
+  tab = route.tab || tab || (friendIds("in").length ? "bekleyen" : "cevrimici");
   const counts = { cevrimici: h("i.fr-count"), tumu: h("i.fr-count"), bekleyen: h("i.badge") };
   const tabs = segmented([["cevrimici", ["Çevrimiçi", counts.cevrimici]], ["tumu", ["Tümü", counts.tumu]], ["bekleyen", ["Bekleyen", counts.bekleyen]], ["engellenen", "Engellenen"], ["ekle", "Arkadaş ekle", "user-plus"]], tab, v => { tab = v; open(); }, "Arkadaş listesi");
   const pane = h("div.fr-pane"), aside = activePanel();

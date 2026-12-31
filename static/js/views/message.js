@@ -12,6 +12,7 @@ import { startCall } from "./voice.js";
 import { sendMessage, textInput } from "./composer.js";
 
 const STICKER = /^<sticker:([a-z0-9_-]+)>$/, GIF = /^https:\/\/[\w.-]+\.giphy\.com\/\S+$/;
+const POST = new RegExp(`${location.origin.replaceAll(".", "\\.")}/#/gonderi/(\\d+)`); // akıştan paylaşılan gönderi
 const calm = () => +getComputedStyle(document.documentElement).getPropertyValue("--speed") === 0;
 const serverId = m => channel(m.channel_id)?.server_id || null;
 const mine = m => m.author.id === S.me.id;
@@ -24,7 +25,7 @@ const canWrite = m => { const c = channel(m.channel_id); return !!c && canSend(c
 export function summary(m) {
   if (STICKER.test(m.content)) return "Çıkartma";
   if (GIF.test(m.content)) return "GIF";
-  if (m.content) return plain(m.content);
+  if (m.content) return plain(m.content.replace(POST, "")) || "Gönderi";
   if (m.kind === "voice") return "Sesli mesaj";
   const n = Array.isArray(m.attachments) ? m.attachments.length : m.attachments;
   return n > 1 ? `${n} dosya` : n ? "Dosya" : m.kind === "game" ? "Oyun" : "Mesaj";
@@ -103,11 +104,12 @@ function systemRow(el, m) {
 
 // ── İçerik ──
 function paintContent(el) {
-  const { m } = el, box = el.content, st = STICKER.exec(m.content), art = st && sticker(st[1], 148), gif = GIF.test(m.content);
+  const { m } = el, box = el.content, st = STICKER.exec(m.content), art = st && sticker(st[1], 148), gif = GIF.test(m.content), post = pref("embeds") && m.kind === "text" && POST.exec(m.content), text = post ? m.content.replace(post[0], "").trim() : m.content;
   fill(box);
   if (art) box.append(h("div.msg-sticker", null, art));
   else if (gif) box.append(h("button.att-img.gif", { type: "button", "aria-label": "GIF'i büyüt", onclick: e => lightbox(e.currentTarget) }, h("img", { src: m.content, alt: "GIF", loading: "lazy" })));
-  else if (m.content && !el.card) box.append(h("div.msg-text", null, format(m.content, { channelId: m.channel_id }), m.edited_at && [" ", h("button.edited", { type: "button", "data-tip": fullTime(m.edited_at), onclick: () => showHistory(m) }, "(düzenlendi)")]));
+  else if (!el.card && (text || post && m.edited_at)) box.append(h("div.msg-text", null, format(text, { channelId: m.channel_id }), m.edited_at && [" ", h("button.edited", { type: "button", "data-tip": fullTime(m.edited_at), onclick: () => showHistory(m) }, "(düzenlendi)")]));
+  if (post) box.append(postLink(+post[1]));
   if (m.kind === "voice" && m.attachments[0]) box.append(audioPlayer(m.attachments[0].url, m.meta));
   else if (m.attachments.length) box.append(attachments(m.attachments));
   if (pref("embeds") && !gif && m.kind === "text") box.append(...[...new Set(urls(m.content).map(youtubeId).filter(Boolean))].slice(0, 3).map(youtube));
@@ -149,6 +151,20 @@ function lightbox(from) {
   show(i);
 }
 
+const posts = new Map(); // gönderi id → istek; mesaj yeniden çizilince baştan sorulmaz
+on("post_update post_delete", d => posts.delete(d.id)); on("relation", () => posts.clear());
+/** Paylaşılan gönderinin küçük kartı. Yüksekliği sabittir, gelince sohbet kaymaz. */
+function postLink(id) {
+  const body = h("span.grow", null, h("i.skeleton"), h("i.skeleton")), el = h("a.post-link", { href: `#/gonderi/${id}` }, body);
+  if (!posts.has(id)) posts.set(id, api.get(`/posts/${id}`));
+  posts.get(id).then(p => {
+    const pic = p.media.find(f => f.type.startsWith("image/"));
+    fill(el, h("span.grow", null, h("span.post-link-who", null, avatar(p.author, 22), h("b.ellipsis", null, p.author.name), h("small", null, "Gönderi")),
+      h("span.post-link-text", null, plain(p.content) || (pic ? "Fotoğraf paylaştı" : "Video paylaştı"))), pic ? h("img", { src: pic.url, alt: "", loading: "lazy" }) : p.media.length > 0 && h("span.post-link-video", null, icon("play", 22)));
+  }).catch(e => { posts.delete(id); el.classList.add("gone"); fill(el, icon(e.status === 404 ? "lock" : "wifi-off", 20), h("span.grow", null, h("b", null, e.status === 404 ? "Bu gönderiyi göremiyorsun" : "Gönderi yüklenemedi"), h("small", null, e.status === 404 ? "Silinmiş ya da yalnızca arkadaşlarına açık." : "Açmak için dokun."))); });
+  return el;
+}
+
 function youtube(id) {
   const box = h("div.yt", null,
     h("button.yt-thumb", { type: "button", "aria-label": "YouTube videosunu oynat", onclick: () => box.firstChild.replaceWith(h("iframe", { src: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1`, title: "YouTube videosu", allow: "autoplay; encrypted-media; picture-in-picture; fullscreen", allowFullscreen: true, referrerPolicy: "strict-origin-when-cross-origin" })) },
@@ -158,6 +174,7 @@ function youtube(id) {
 }
 
 let playing = null;
+export const stopAudio = () => playing?.pause();
 /** Dalga biçimli oynatıcı; ses dosyaları için dalga yoksa düz çubuk çizilir. */
 function audioPlayer(url, { duration: total = 0, wave = [], name } = {}) {
   const audio = new Audio(); audio.preload = "none"; audio.src = url;

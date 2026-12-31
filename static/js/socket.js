@@ -1,7 +1,7 @@
 // WebSocket bağlantısı ve sunucu olaylarının S'ye işlenmesi. İşlenen her olay aynı adla emit edilir.
 import { S, emit, putUser, channel, withPending } from "./store.js";
 
-let ws, retry = 0, pingTimer, reconnectTimer, stopped = true;
+let ws, retry = 0, pingTimer, reconnectTimer, stopped = true, missed = 0;
 
 export function connect() {
   stopped = false;
@@ -26,7 +26,12 @@ export function send(t, d = null) {
   if (ws?.readyState === 1) ws.send(JSON.stringify({ t, d }));
 }
 
-const ping = () => send("ping", performance.now());
+/** Yanıtsız üç pingden sonra (uyku, ağ değişimi) tarayıcının fark etmesini beklemeden yeniden bağlanır. */
+function ping() {
+  if (++missed <= 3) return send("ping", performance.now());
+  const dead = ws, closed = dead.onclose;
+  dead.onclose = dead.onmessage = null; dead.close(); closed({ code: 1006 });
+}
 
 function replaceChannel(ch) {
   const list = ch.server_id ? S.servers.get(ch.server_id)?.channels : null;
@@ -38,7 +43,7 @@ function replaceChannel(ch) {
 
 const reducers = {
   ready(d) {
-    S.me = d.me; putUser({ ...d.me, status: d.me.status === "invisible" ? "offline" : d.me.status });
+    d.me.settings = withPending(d.me.settings); S.me = d.me; putUser({ ...d.me, status: d.me.status === "invisible" ? "offline" : d.me.status });
     S.servers = new Map(d.servers.map(s => [s.id, s]));
     S.dms = new Map(d.dms.map(c => [c.id, c]));
     S.relations = new Map(d.relations.map(r => [r.user.id, { kind: r.kind, since: r.since }]));
@@ -46,10 +51,10 @@ const reducers = {
     d.dms.forEach(c => c.members.forEach(putUser));
     S.voice = new Map(Object.entries(d.voice).map(([k, v]) => [+k, v]));
     S.voice.forEach(v => v.forEach(s => putUser(s.user)));
-    S.members.clear(); S.unseen = d.unseen; S.online = true; retry = 0;
+    S.members.clear(); S.unseen = d.unseen; S.online = true; away = false; retry = missed = 0;
     clearInterval(pingTimer); pingTimer = setInterval(ping, 5000); ping();
   },
-  pong(d) { S.ping = Math.round(performance.now() - d); },
+  pong(d) { missed = 0; S.ping = Math.round(performance.now() - d); },
   message({ message: m }) {
     putUser(m.author);
     const ch = channel(m.channel_id);
@@ -59,6 +64,7 @@ const reducers = {
     }
   },
   message_update(m) { putUser(m.author); },
+  message_delete(d) { const ch = channel(d.channel_id); if (ch) ch.last_message_id = d.last_message_id; },
   read(d) { const ch = channel(d.channel_id); if (ch) { ch.last_read_id = Math.max(ch.last_read_id || 0, d.last_read_id); ch.mentions = d.mentions; } },
   dm_read(d) { const ch = channel(d.channel_id); if (ch) ch.seen = { ...ch.seen, [d.user_id]: d.last_read_id }; },
   mention(d) { const ch = channel(d.channel_id); if (ch) ch.mentions = d.mentions; },
@@ -66,11 +72,12 @@ const reducers = {
   user_update(u) { putUser(u); if (u.id === S.me.id) { const { status, ...rest } = u; Object.assign(S.me, rest); } },
   me_update(m) { m.settings = withPending(m.settings); S.me = m; const { status, ...rest } = m; putUser(rest); },
   relation(d) { putUser(d.user); if (d.kind) S.relations.set(d.user.id, { kind: d.kind, since: d.since }); else S.relations.delete(d.user.id); },
-  notification(n) { S.unseen++; if (n.actor) putUser(n.actor); },
+  notification(n) { if (n.kind !== "friend_request") S.unseen++; if (n.actor) putUser(n.actor); },
+  seen() { S.unseen = 0; },
   server_add(s) { S.servers.set(s.id, s); },
   server_refresh(s) { S.servers.set(s.id, s); },
   server_update(d) { const s = S.servers.get(d.id); if (s) Object.assign(s, d); },
-  server_remove(d) { S.servers.delete(d.id); S.members.delete(d.id); },
+  server_remove(d) { const s = S.servers.get(d.id); d.name = s?.name; d.mine = s?.owner_id === S.me.id; S.servers.delete(d.id); S.members.delete(d.id); },
   channel_create: replaceChannel,
   channel_update: replaceChannel,
   channel_delete(d) {
@@ -108,3 +115,9 @@ export async function loadMembers(serverId) {
   }
   return loading.get(serverId);
 }
+
+// ── Otomatik "Boşta" ── 10 dakika dokunulmayınca; seste olan kişi boşta sayılmaz
+let away = false, touched = Date.now();
+const setAway = v => { if (away !== v) { away = v; send("idle", v); } };
+for (const e of ["pointermove", "pointerdown", "keydown", "wheel"]) addEventListener(e, () => { touched = Date.now(); setAway(false); }, { passive: true, capture: true });
+setInterval(() => setAway(Date.now() - touched > 600_000 && ![...S.voice.values()].flat().some(v => v.user.id === S.me?.id)), 20_000);

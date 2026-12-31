@@ -12,7 +12,7 @@ export const V = { channelId: null, muted: false, deaf: false, video: false, scr
   status: "idle", since: 0, ptt: false, blocked: false, media: new Map(), local: {}, speaking: new Set() };
 
 const peers = new Map(), players = new Map(), local = {}, missing = new Map();
-let joined = false, ticker, meter, lastPlan = "";
+let joined = false, session, ticker, meter, lastPlan = "";
 const changed = () => emit("voice:me", V);
 export const myState = () => S.voice.get(V.channelId)?.find(s => s.user.id === S.me.id);
 const others = () => (S.voice.get(V.channelId) || []).filter(s => s.user.id !== S.me.id);
@@ -20,8 +20,7 @@ const others = () => (S.voice.get(V.channelId) || []).filter(s => s.user.id !== 
 const host = {
   local,
   joined: () => joined,
-  plan: () => ({ bitrate: targetBitrate(pref("quality"), channel(V.channelId)?.bitrate, peers.size), peers: peers.size,
-    stereo: pref("quality") === "muzik" || !!local.saud, ptime: packetTime(pref("latency")) }),
+  plan: () => ({ bitrate: targetBitrate(pref("quality"), channel(V.channelId)?.bitrate, peers.size), peers: peers.size, ptime: packetTime(pref("latency")) }),
   media: applyMedia,
   state: refreshStatus,
   bye: p => { if (peers.get(p.id) === p) dropPeer(p.id); },
@@ -45,7 +44,7 @@ function dropPeer(id) {
 }
 /** Kişi sayısı, kalite ya da kanal bit hızı değişince gönderim sınırlarını yeniler. */
 function replan() {
-  const { bitrate, peers: n, stereo, ptime } = host.plan(), limits = `${bitrate}:${n}`, shape = `${stereo}:${ptime}`;
+  const { bitrate, peers: n, ptime } = host.plan(), limits = `${bitrate}:${n}`, shape = ptime;
   if (lastPlan === `${limits}|${shape}`) return;
   const reshape = lastPlan && !lastPlan.endsWith(`|${shape}`);
   lastPlan = `${limits}|${shape}`;
@@ -79,7 +78,7 @@ export async function join(id) {
   if (V.channelId) stop();
   Object.assign(V, { channelId: id, status: "connecting", since: Date.now(), blocked: false });
   keepAwake(true); changed();
-  try { await prepare(); } catch (e) { stop(); throw new Error("Ses sistemi başlatılamadı. Tarayıcını güncelleyip yeniden dene.", { cause: e }); }
+  try { await prepare(); } catch (e) { if (V.channelId === id) leave(); throw new Error("Ses sistemi başlatılamadı. Tarayıcını güncelleyip yeniden dene.", { cause: e }); }
   if (V.channelId !== id) return;
   local.mic = { track: mic.track, stream: new MediaStream([mic.track]) };
   transmit();
@@ -112,7 +111,7 @@ function refreshStatus() {
 
 on("voice_joined", d => {
   if (d.channel_id !== V.channelId) return;
-  joined = true;
+  joined = true; session = d.session;
   for (const id of d.peers) if (!peers.get(id)?.connected) addPeer(id, true); // WebSocket koptu ama ses sürüyorsa bağlantı korunur
   if (V.video || V.screen) send("voice_state", { video: V.video, screen: V.screen });
   refreshStatus();
@@ -129,6 +128,8 @@ on("rtc", d => {
   let p = peers.get(d.from);
   const offer = d.data.desc?.type === "offer";
   if (p && offer && p.rsid && p.rsid !== d.data.sid && (!d.data.to || d.data.to === p.sid)) { dropPeer(d.from); p = null; } // karşı taraf sıfırdan bağlanıyor
+  // İkimiz de aynı anda başladık: ilk teklifin geri alınması (rollback) Chrome'da bazen hiç ICE adayı üretmiyor, temiz bağlantıyla yanıtla
+  if (p && offer && p.started && !p.rsid && p.polite && !d.data.to) { dropPeer(d.from); p = null; }
   if (!p) {
     if (!d.data.desc) return;
     p = addPeer(d.from, !offer || !!d.data.to);
@@ -136,13 +137,13 @@ on("rtc", d => {
   }
   p.receive(d.data);
 });
-on("ready", () => { if (V.channelId) { joined = false; send("voice_join", { channel_id: V.channelId, muted: V.muted, deaf: V.deaf }); refreshStatus(); } });
+on("ready", () => { if (V.channelId) { joined = false; send("voice_join", { channel_id: V.channelId, muted: V.muted, deaf: V.deaf, session }); refreshStatus(); } });
 on("offline", () => { joined = false; refreshStatus(); });
 on("voice_kicked", d => {
   if (d.reason === "moved" && V.channelId) { stop(); join(d.channel_id).catch(e => emit("error", e)); }
   else if (d.channel_id === V.channelId) stop();
 });
-on("error", d => { if (d.for === "voice_join" && !joined) stop(); });
+on("error", d => { if (d.for === "voice_join" && !joined) leave(); }); // reddedilen geçişte sunucu bizi eski kanalda tutar: oradan da çık
 on("channel_update", replan);
 
 async function tick() {
@@ -176,7 +177,7 @@ function setSpeaking(id, speaking) {
 function listen() {
   for (const p of peers.values()) {
     const src = p.pc.getReceivers().find(r => r.track === p.media.mic)?.getSynchronizationSources?.()[0];
-    const loud = src && performance.timeOrigin + performance.now() - src.timestamp < 400 && (src.audioLevel ?? 0) > .006;
+    const loud = src && performance.timeOrigin + performance.now() - src.timestamp < 400 && (src.audioLevel ?? p.stats?.level ?? 0) > .006;
     if (loud) quiet.set(p.id, 0); else quiet.set(p.id, (quiet.get(p.id) ?? 9) + 1);
     setSpeaking(p.id, quiet.get(p.id) < 3);
   }
@@ -210,7 +211,11 @@ on("prefs", key => {
   if (key === "quality") { openMic(); replan(); }
   if (key === "latency") { peers.forEach(p => { p.in = {}; p.setBuffer(baseBuffer(pref("latency"))); }); replan(); }
   if (key === "cameraId" && V.video) startCamera().catch(e => emit("error", e));
-  if (key === "screenFps" && local.screen) local.screen.track.applyConstraints({ frameRate: { ideal: pref("screenFps"), max: pref("screenFps") } }).then(() => peers.forEach(p => p.applySenders())).catch(() => {});
+  if (key === "screenFps" && local.screen) {
+    const { track } = local.screen, fps = pref("screenFps");
+    track.contentHint = screenHint();
+    track.applyConstraints({ width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: fps, max: fps } }).then(() => peers.forEach(p => p.applySenders())).catch(() => {});
+  }
 });
 navigator.mediaDevices?.addEventListener?.("devicechange", () => devicesChanged());
 
@@ -235,7 +240,7 @@ export async function startCamera(facingMode) {
   const id = facingMode ? "" : pref("cameraId"), room = V.channelId;
   const video = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 }, ...(id ? { deviceId: { ideal: id } } : { facingMode: facingMode || "user" }) };
   if (facingMode) stopCapture("cam"); // telefonlar iki kamerayı aynı anda açmaz
-  const stream = await navigator.mediaDevices.getUserMedia({ video }), track = stream.getVideoTracks()[0];
+  const stream = await navigator.mediaDevices.getUserMedia({ video }).catch(e => { if (facingMode && V.channelId) publish(); throw e; }), track = stream.getVideoTracks()[0]; // çevrilemediyse kamera kapandı: herkese bildir
   if (V.channelId !== room || !room) return track.stop();
   stopCapture("cam");
   track.contentHint = "motion"; track.onended = stopCamera;
@@ -243,6 +248,7 @@ export async function startCamera(facingMode) {
   publish();
 }
 export function stopCamera() { stopCapture("cam"); publish(); }
+const screenHint = () => pref("screenFps") >= 60 ? "motion" : "detail"; // akıcılık ya da net metin
 export async function startScreen() {
   const fps = pref("screenFps"), room = V.channelId;
   const stream = await navigator.mediaDevices.getDisplayMedia({
@@ -253,7 +259,7 @@ export async function startScreen() {
   if (V.channelId !== room || !room) return stream.getTracks().forEach(t => t.stop());
   stopCapture("screen");
   const track = stream.getVideoTracks()[0], sound = stream.getAudioTracks()[0];
-  track.contentHint = fps >= 60 ? "motion" : "detail"; track.onended = stopScreen;
+  track.contentHint = screenHint(); track.onended = stopScreen;
   local.screen = { track, stream };
   if (sound) { sound.contentHint = "music"; local.saud = { track: sound, stream }; }
   publish();

@@ -28,7 +28,7 @@ def viewers(ch) -> set[int]:
     if ch["view_roles"] == "[]":
         return {r[0] for r in db.rows("SELECT user_id FROM members WHERE server_id=?", ch["server_id"])}
     return {r[0] for r in db.rows("""
-        SELECT owner_id FROM servers WHERE id=?1
+        SELECT owner_id FROM servers WHERE id=?1 AND owner_id<>0
         UNION SELECT user_id FROM member_roles WHERE server_id=?1 AND (role_id IN (SELECT value FROM json_each(?2))
           OR role_id IN (SELECT id FROM roles WHERE server_id=?1 AND perms & ?3))
         UNION SELECT m.user_id FROM members m JOIN roles r ON r.server_id=m.server_id AND r.is_default=1 AND r.perms & ?3
@@ -130,7 +130,7 @@ def create(ch, author_id, content, kind="text", meta=None, attachments=(), reply
     hub.push(hub.channel_users(ch), "message", {"message": msg, "nonce": nonce, "server_id": ch["server_id"]})
     for uid, n in counts.items():
         hub.push([uid], "mention", {"channel_id": ch["id"], "mentions": n})
-    if personal and not thread_id:
+    if author_id and not thread_id:
         _mark_read(ch["id"], author_id, mid)
     if ch["kind"] != "dm":  # birebir sohbette sayaç yeter, gelen kutusunu doldurmayalım
         preview = content[:200] or ("Sesli mesaj" if kind == "voice" else "Dosya gönderdi")
@@ -202,9 +202,6 @@ class Voice(BaseModel):
     wave: list[Annotated[int, Field(ge=0, le=100)]] = Field(max_length=64)
 
 
-_sent: dict[tuple, int] = {}  # (gönderen, kanal, nonce) → mesaj; "Tekrar dene" aynı mesajı iki kez yazmasın
-
-
 class NewMessage(BaseModel):
     content: str = ""
     reply_to: int | None = None
@@ -232,8 +229,8 @@ async def send(channel_id: int, body: NewMessage, me: Me):
         fail(422, "Sesli mesajda tek bir ses kaydı olmalı.")
     if len(str(body.nonce)) > 64:
         fail(422, "Gönderilen bilgi eksik ya da hatalı.")
-    key = (me["id"], channel_id, body.nonce)
-    if body.nonce and (saved := db.one("SELECT * FROM messages WHERE id=?", _sent.get(key))):
+    key = f"{me['id']}:{channel_id}:{body.nonce}"
+    if body.nonce and (saved := db.one("SELECT m.* FROM sent s JOIN messages m ON m.id=s.message_id WHERE s.key=?", key)):
         return views.message(saved)  # yanıtı yolda kaybolan isteğin tekrarı
     ch, p = gate(channel_id, me["id"])
     if body.attachments and not p & ATTACH:
@@ -242,9 +239,7 @@ async def send(channel_id: int, body: NewMessage, me: Me):
     msg = create(ch, me["id"], content, "voice" if body.voice else "text", body.voice and body.voice.model_dump(),
                  files, body.reply_to, body.thread_id, body.nonce)
     if body.nonce:
-        _sent[key] = msg["id"]
-        if len(_sent) > 5000:
-            del _sent[next(iter(_sent))]
+        db.run("INSERT OR REPLACE INTO sent VALUES(?,?)", key, msg["id"])
     return msg
 
 
@@ -283,9 +278,15 @@ async def delete(message_id: int, me: Me):
         if not m["thread_id"]:  # silinen son mesaj kanalı sonsuza dek okunmamış göstermesin
             db.run("""UPDATE channels SET last_message_id=coalesce((SELECT max(id) FROM messages WHERE channel_id=?1 AND thread_id IS NULL), 0)
                       WHERE id=?1""", ch["id"])
+        left = [] if ch["server_id"] or m["kind"] == "system" else db.rows(  # özel sohbette her mesaj sayacı bir artırmıştı
+            """UPDATE reads SET mentions=mentions-1 WHERE channel_id=? AND last_id<? AND user_id<>? AND mentions>0
+               RETURNING user_id, mentions""", ch["id"], m["id"], m["author_id"])
         if ch["server_id"] and m["author_id"] != me["id"]:
             core.audit(ch["server_id"], me["id"], "message_delete", f"#{ch['name']}: {views.user(m['author_id'])['name']}")
-    hub.push(hub.channel_users(ch), "message_delete", {"id": m["id"], "channel_id": ch["id"], "thread_id": m["thread_id"]})
+    hub.push(hub.channel_users(ch), "message_delete", {"id": m["id"], "channel_id": ch["id"], "thread_id": m["thread_id"],
+             "last_message_id": db.val("SELECT last_message_id FROM channels WHERE id=?", ch["id"])})
+    for r in left:
+        hub.push([r["user_id"]], "mention", {"channel_id": ch["id"], "mentions": r["mentions"]})
     return {"ok": True}
 
 

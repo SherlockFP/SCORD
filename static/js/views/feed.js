@@ -177,6 +177,7 @@ export function postFeed({ user: author, scope, empty: none = "", onempty, onnew
   const watcher = new IntersectionObserver(e => { if (e[0].isIntersecting) load(); }, { rootMargin: "700px" });
   const prepend = posts => { if (!cards.size) fill(tail); list.prepend(...posts.filter(p => !cards.has(p.id)).map(p => card(p, true))); };
   const offs = [on("post_update", d => cards.get(d.id)?.update(d)), on("post_delete", d => remove(d.id)),
+    on("relation", d => { if (d.kind === "blocked") for (const [id, c] of [...cards]) if (c.post.author.id === d.user.id) remove(id); }),
     on("post", p => { if (cards.has(p.id) || (author && p.author.id !== author) || (scope === "explore" && p.visibility !== "public")) return; if (p.author.id === S.me.id || author) prepend([p]); else onnew?.(p); })];
   watcher.observe(tail);
   return { el, prepend, destroy: () => { alive = false; watcher.disconnect(); offs.forEach(f => f()); cards.forEach(c => c.destroy()); } };
@@ -188,12 +189,13 @@ function postComposer() {
   const input = h("textarea", { rows: 1, maxLength: 2000, value: draft.text, placeholder: "Arkadaşlarınla bir şey paylaş", "aria-label": "Yeni gönderi", oninput: () => { draft.text = input.value; paint(); }, onkeydown: e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit.click(); } },
     onpaste: e => { if (e.clipboardData.files.length) { e.preventDefault(); take([...e.clipboardData.files]); } } });
   const thumbs = h("div.pc-media"), left = h("small");
-  const submit = button("Paylaş", busy(async () => {
+  const send = busy(async () => {
     const media = [];
     for (const f of draft.files) media.push(f.url ||= (await api.upload(f.file, p => f.bar.style.setProperty("scale", `${p} 1`))).url);
     await api.post("/posts", { content: input.value, media, visibility: draft.visibility });
-    draft.files.forEach(f => URL.revokeObjectURL(f.src)); draft.files = []; draft.text = input.value = ""; input.blur(); drawThumbs(); paint();
-  }), { kind: "primary small" });
+    draft.files.forEach(f => URL.revokeObjectURL(f.src)); draft.files = []; draft.text = input.value = ""; drawThumbs();
+  });
+  const submit = button("Paylaş", async e => { el.inert = true; await send(e); el.inert = false; paint(); }, { kind: "primary small" }); // yazmak düğmeyi yeniden açıp ikinci kez göndermesin
   const paint = () => { submit.disabled = !input.value.trim() && !draft.files.length; const n = 2000 - input.value.length; left.textContent = n < 200 ? n : ""; el.classList.toggle("filled", !submit.disabled); };
   const drawThumbs = () => fill(thumbs, draft.files.map(f => h("div.pc-thumb", null, f.file.type.startsWith("video/") ? h("video", { src: f.src, muted: true }) : h("img", { src: f.src, alt: f.file.name }), f.bar = h("i.pc-bar", { style: { scale: f.url ? "1 1" : "0 1" } }), iconButton("x", "Kaldır", () => { URL.revokeObjectURL(f.src); draft.files.splice(draft.files.indexOf(f), 1); drawThumbs(); paint(); }, { class: "small" }))));
   const take = files => {

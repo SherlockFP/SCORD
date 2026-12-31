@@ -2,15 +2,16 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from . import auth, community, db, dms, games, legacy, media, messages, servers, social, voice, ws
+from .core import same_origin
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
 ROOT = Path(__file__).parent.parent
@@ -26,6 +27,28 @@ async def lifespan(_):
 
 
 app = FastAPI(title="SCORD", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+
+class BodyLimit:
+    """JSON gövdeleri belleğe bütün olarak okunur; sınırsız gövde sunucuyu düşürür. Yüklemeler kendi sınırını diske yazarken uygular."""
+
+    def __init__(self, app, limit=1 << 20):
+        self.app, self.limit = app, limit
+
+    async def __call__(self, scope, receive, send):
+        size = 0
+
+        async def counted():
+            nonlocal size
+            m = await receive()
+            size += len(m.get("body", b""))
+            if size > self.limit:
+                raise HTTPException(413, "Gönderilen bilgi çok büyük.")
+            return m
+        await self.app(scope, receive if scope["type"] != "http" or scope["path"] == "/api/uploads" else counted, send)
+
+
+app.add_middleware(BodyLimit)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 CSP = ("default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; style-src 'self' 'unsafe-inline'; "
@@ -35,8 +58,7 @@ CSP = ("default-src 'self'; script-src 'self' https://www.youtube.com https://s.
 
 @app.middleware("http")
 async def guard(request: Request, call_next):
-    origin = request.headers.get("origin")
-    if request.method not in ("GET", "HEAD") and origin and urlsplit(origin).netloc != request.headers.get("host"):
+    if request.method not in ("GET", "HEAD") and not same_origin(request.headers):
         return JSONResponse({"detail": "Kaynak uyuşmuyor."}, 403)
     r = await call_next(request)
     r.headers["X-Content-Type-Options"] = "nosniff"
@@ -57,6 +79,11 @@ async def invalid(_, exc):
 @app.exception_handler(OverflowError)
 async def too_large(_, exc):  # SQLite'ın 64 bitine sığmayan kimlik
     return JSONResponse({"detail": "Bulunamadı."}, 404)
+
+
+@app.exception_handler(UnicodeEncodeError)
+async def not_text(_, exc):  # tek kalmış UTF-16 yarısı (\ud800) ne kaydedilebilir ne gönderilebilir
+    return JSONResponse({"detail": "Metinde geçersiz bir karakter var."}, 422)
 
 
 for module in (auth, servers, messages, dms, social, community, games, media, voice, ws):

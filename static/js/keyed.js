@@ -5,23 +5,27 @@ export function keyed(el) {
   return (items, { key, sig, make }) => {
     const first = !rows, old = rows || new Map(), next = new Map(), keys = new Set(items.map(key));
     for (const [k, r] of old) if (!keys.has(k)) r.node.remove();
+    let focus = el.contains(document.activeElement) && document.activeElement;
     let at = el.firstElementChild;
     for (const item of items) {
       const k = key(item), s = sig(item), was = old.get(k);
       let node = was?.node;
       if (was?.s !== s) {
         node = make(item);
+        const badge = node.querySelector(".badge"); // rozet yalnızca sayısı değişince zıplar
+        if (badge && (first || badge.textContent === was?.node.querySelector(".badge")?.textContent)) badge.style.animation = "none";
         if (!was) { if (!first) node.classList.add("soc-in"); }
         else {
           const focused = was.node.contains(document.activeElement);
           if (at === was.node) at = node;
           was.node.replaceWith(node);
-          if (focused) (node.matches("button") ? node : node.querySelector("button"))?.focus({ preventScroll: true });
+          if (focused) focus = node.matches("button, [tabindex]") ? node : node.querySelector("button");
         }
       }
       if (node === at) at = at.nextElementSibling; else el.insertBefore(node, at);
       next.set(k, { s, node });
     }
+    if (focus?.isConnected && document.activeElement !== focus) focus.focus({ preventScroll: true }); // değişen ya da taşınan satır odağını yitirir
     rows = next;
     return new Map([...next].map(([k, r]) => [k, r.node]));
   };

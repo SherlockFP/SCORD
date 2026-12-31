@@ -8,7 +8,7 @@ import { go, goChannel, registerView } from "../router.js";
 import { topbar } from "../shell.js";
 import { scene } from "../art.js";
 import { composer, outbox } from "./composer.js";
-import { choose, hideToolbar, messageEl, messageKey, messageMenu, paintReactions, paintThread, refreshReply, showToolbar, startEdit, togglePin, updateMessage } from "./message.js";
+import { choose, hideToolbar, messageEl, messageKey, messageMenu, paintReactions, paintThread, refreshReply, showToolbar, startEdit, stopAudio, togglePin, updateMessage } from "./message.js";
 import { membersPanel } from "./members.js";
 import { newDmModal, startDM } from "./friends.js";
 import { startCall, toggleCamera, voiceStage, V } from "./voice.js";
@@ -136,7 +136,7 @@ function messageList(channelId, { threadId = null, intro } = {}) {
   /** around: gidilecek mesaj. Yoksa son sayfa; okunmamış varsa ayırıcıya konumlanır. */
   async function load(around) {
     const mine = ++turn, old = !around && !threadId && cache.get(channelId);
-    if (old && !byId.size) { reset(old); place(); return resync(); }
+    if (old && !byId.size) { reset(old); place(); await resync(); if (!dead && divider && stuck) place(); return; }
     if (!byId.size) fill(top, skeleton(9));
     try {
       const r = await fetchPage(around ? { around } : {}); if (dead || mine !== turn) return;
@@ -243,12 +243,12 @@ function messageList(channelId, { threadId = null, intro } = {}) {
     on("message_update", m => { const e = byId.get(m.id); if (e) { note(); updateMessage(e, m); keep(); } if (m.channel_id === channelId) each(r => { if (r.m.reply_to?.id === m.id) refreshReply(r, { id: m.id, author: m.author, content: m.content, kind: m.kind, attachments: m.attachments.length }); }); }),
     on("message_delete", d => {
       if (d.channel_id !== channelId) return;
-      const e = byId.get(d.id); if (e) { note(); if (anchor === e) { anchor = next(e); anchorY = anchor ? e.offsetTop - scroller.scrollTop : 0; } if (S.route.name === "channel" && !document.hidden) collapse(e, () => { drop(e); paintTopIfEmpty(); }); else drop(e); byId.delete(d.id); }
+      const e = byId.get(d.id); if (e) { note(); if (anchor === e) { anchor = next(e); anchorY = anchor ? e.offsetTop - scroller.scrollTop : 0; } if (S.route.name === "channel" && !document.hidden) collapse(e, () => { drop(e); paintTopIfEmpty(); seenSoon(); }); else drop(e); byId.delete(d.id); }
       const root = !threadId && d.thread_id && byId.get(d.thread_id); if (root?.m.thread) { root.m.thread.count--; paintThread(root); }
       each(r => { if (r.m.reply_to?.id === d.id) refreshReply(r, { id: d.id, deleted: true }); });
     }),
     on("reaction", d => { const e = byId.get(d.message_id); if (e) { note(); e.m.reactions = d.reactions; paintReactions(e); keep(); } }),
-    on("chat:pending", async m => { if (!here(m.channel_id, m.thread_id)) return; if (after) await toBottom(); else onPending(m); if (!threadId) { dropDivider(); } if (top.querySelector(".chat-empty")) paintTop(); stuck = true; keep(); }),
+    on("chat:pending", async m => { if (!here(m.channel_id, m.thread_id)) return; if (pending.has(m.nonce)) return onPending(m); if (after) await toBottom(); else onPending(m); if (!threadId) { dropDivider(); } if (top.querySelector(".chat-empty")) paintTop(); stuck = true; keep(); }),
     on("chat:sent", ({ nonce, message: m }) => { if (here(m.channel_id, m.thread_id) && !settle(nonce, m) && !after) arrive(m); }),
     on("chat:failed", m => pending.has(m.nonce) && onPending(m)),
     on("chat:discard", m => { const e = pending.get(m.nonce); pending.delete(m.nonce); if (e) drop(e); }),
@@ -264,11 +264,11 @@ function messageList(channelId, { threadId = null, intro } = {}) {
   }
 
   // ── Okundu ──
-  function readSoon() { if (threadId || hold) return; clearTimeout(readTimer); readTimer = setTimeout(readNow, 500); }
+  function readSoon() { if (hold) return; clearTimeout(readTimer); readTimer = setTimeout(readNow, 500); }
   function readNow() {
     const c = ch(); if (dead || !c || hold || !loaded || after || !stuck || !present() || !S.online) return;
-    if (!isUnread(c) && !c.mentions) return;
-    markRead(channelId, lastId()).catch(() => {}); // sıradaki mesajda ya da odakta yeniden denenir
+    if (threadId ? isUnread(c) || !c.mentions : !isUnread(c) && !c.mentions) return; // konu, kanalın okunmamışını silmez; yalnızca kendi bahsetme rozetini düşürür
+    markRead(channelId, threadId ? 0 : lastId()).catch(() => {}); // sıradaki mesajda ya da odakta yeniden denenir
   }
   const focus = () => { if (stuck) readSoon(); };
   addEventListener("focus", focus); document.addEventListener("visibilitychange", focus);
@@ -327,8 +327,8 @@ function chatView(id) {
 
   function intro(bare) {
     const c = ch(); if (!c) return null;
-    const peer = c.kind === "dm" && user(dmPeer(c).id), art = bare ? scene("bos-kanal", 200) : peer ? avatar(peer, 72) : h("span.intro-icon", null, icon(c.kind === "voice" ? "volume-2" : c.kind === "group" ? "users" : "hash", 30));
-    return h("div.chat-intro", { class: bare ? "chat-empty" : "" }, art, h("h2", null, peer ? peer.name : c.kind === "group" ? channelName(c) : `#${c.name}`),
+    const peer = c.kind === "dm" && user(dmPeer(c).id), art = bare ? scene("bos-kanal", 200) : peer ? avatar(peer, 72) : h("span.intro-icon", null, icon(c.kind === "voice" ? "volume-2" : c.kind === "group" ? "users" : c.view_roles?.length ? "lock" : c.send_roles?.length ? "megaphone" : "hash", 30));
+    return h("div.chat-intro", { class: bare ? "chat-empty" : "" }, art, h("h2", null, peer ? peer.name : c.kind === "group" ? channelName(c) : `${c.kind === "voice" ? "" : "#"}${c.name}`),
       h("p", null, peer ? `${peer.name} ile sohbetinin başlangıcı.` : c.kind === "group" ? "Grubun başlangıcı. İlk mesaj senden gelsin." : c.topic || "Kanalın başlangıcı. Söze ilk sen başla."));
   }
 
@@ -339,7 +339,7 @@ function chatView(id) {
     const membersBtn = iconButton(peer ? "user-round" : "users", peer ? "Profil" : "Üyeler", () => toggleMembers(), { "aria-pressed": String(panel?.kind === "members") });
     const bar = topbar(isDm ? null : ic, channelName(c),
       isDm && V.channelId !== id && relation(peer?.id) !== "blocked" && [iconButton("phone", calling ? "Aramaya katıl" : "Sesli ara", () => startCall(id), { class: calling ? "ringing" : "" }), iconButton("video", "Görüntülü ara", async () => { await startCall(id); if (V.channelId === id && !V.video) toggleCamera(); })],
-      isDm && iconButton("user-plus", c.kind === "dm" ? "Grup oluştur" : "Kişi ekle", addPeople),
+      isDm && iconButton("user-plus", c.kind === "dm" ? "Grup oluştur" : "Kişi ekle", addPeople, { class: "wide-only" }),
       iconButton("messages-square", "Konular", e => pinsPop(e.currentTarget, "threads"), { class: "wide-only" }), iconButton("pin", "Sabitlenenler", e => pinsPop(e.currentTarget, "pins")),
       membersBtn, iconButton("search", "Ara", () => panel?.kind === "search" ? closePanel() : openSearch(), { "aria-pressed": String(panel?.kind === "search") }));
     const title = bar.querySelector("h1");
@@ -365,7 +365,7 @@ function chatView(id) {
     if (!show) return closePanel();
     const m = membersPanel(ch()); m.el.addEventListener("close", () => toggleMembers(false)); openPanel({ kind: "members", el: m.el, destroy: m.destroy });
   }
-  const restoreMembers = () => { if (c0.kind !== "dm" && c0.kind !== "voice" && isWide() && localStorage.getItem("scord_members") !== "0") toggleMembers(true); };
+  const restoreMembers = () => { if (c0.kind !== "dm" && c0.kind !== "voice" && isWide() && localStorage.getItem("scord_members") !== "0") { toggleMembers(true); panel.el.style.animation = "none"; } }; // görünümle birlikte gelir, ayrıca kaymaz
   const panelHead = (title, sub) => h("header.panel-head", null, h("span.grow", null, h("h3.ellipsis", null, title), sub && h("small.ellipsis", null, sub)), iconButton("x", "Kapat", () => { closePanel(true); restoreMembers(); }));
 
   function openThread(rootId, jumpTo) {
@@ -478,7 +478,7 @@ function chatView(id) {
     on("chat:unread", ({ m }) => m.channel_id === id && list.unreadFrom(m)),
     on("chat:jump", ({ id: mid, el }) => { if (!root.contains(el)) return goMessage(el.m.channel_id, mid, null); if (panel?.kind === "thread" && panel.el.contains(el) && panel.list.has(mid)) panel.list.jump(mid); else if (panel?.threadId !== mid) list.jump(mid); }),
     on("chat:focus", ({ thread }) => (inThread(thread) ? panel.box : box).focus()),
-    on("ready", () => { paintHead(); paintStage(); list.resync(); if (panel?.list) panel.list.resync(); }),
+    on("ready", () => { paintHead(); paintStage(); if (c0.server_id) loadMembers(c0.server_id).catch(() => {}); list.resync(); if (panel?.list) panel.list.resync(); }),
     on("channel_update server_refresh server_update channels_order", () => paintHead()),
     on("user_update relation", d => { if (c0.kind === "dm" && (d.id || d.user?.id) === dmPeer(ch() || c0)?.id) paintHead(); }),
     on("voice", d => { if (d.channel_id === id) { paintStage(); if (isDm) paintHead(); } }), on("voice:me", () => { paintStage(); if (isDm) paintHead(); }),
@@ -501,7 +501,7 @@ function chatView(id) {
       else if (matchMedia("(hover: hover)").matches && !document.querySelector("dialog[open]")) box.focus();
     },
     box,
-    destroy() { offs.forEach(f => f()); document.removeEventListener("keydown", onkey); panel?.destroy(); list.destroy(); box.destroy(); stage?.destroy(); },
+    destroy() { stopAudio(); offs.forEach(f => f()); document.removeEventListener("keydown", onkey); panel?.destroy(); list.destroy(); box.destroy(); stage?.destroy(); },
   };
 }
 

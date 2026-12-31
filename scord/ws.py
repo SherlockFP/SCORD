@@ -2,16 +2,17 @@
 import asyncio
 import json
 import logging
-from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 
 from . import db, hub, views
-from .core import COOKIE, limit, session_user
+from .core import COOKIE, hash_token, limit, same_origin, session_user
 
 api = APIRouter()
 log = logging.getLogger("scord")
 handlers = {}
+MAX_TABS = 20  # kişi başına bağlantı
+MAX_RAW, MAX_MESSAGE = 128 * 1024, 4096  # karakter; yalnızca rtc ikinci sınırı aşabilir
 closers = []  # bağlantı kapanınca çağrılır: fn(conn)
 
 
@@ -27,6 +28,12 @@ def announce(uid: int):
     hub.push(hub.acquaintances(uid), "user_update", views.user(uid))
 
 
+def presence_changed(uid: int):
+    """Çevrimiçi/boşta/çevrimdışı geçişi. Görünmez birininki yayınlanmaz: gelen boş güncelleme bile bağlandığını ele verir."""
+    if db.val("SELECT status FROM users WHERE id=?", uid) not in (None, "invisible"):
+        announce(uid)
+
+
 @on("ping")
 def ping(c, d):
     c.send("pong", d)
@@ -35,31 +42,40 @@ def ping(c, d):
 @on("idle")
 def idle(c, d):
     c.idle = bool(d)
-    announce(c.uid)
+    presence_changed(c.uid)
 
 
 @api.websocket("/ws")
 async def socket(ws: WebSocket):
-    origin = ws.headers.get("origin")
-    u = session_user(ws.cookies.get(COOKIE))
-    if (origin and urlsplit(origin).netloc != ws.headers.get("host")) or not u:
-        await ws.accept()
-        return await ws.close(4001)
     await ws.accept()
-    c = hub.Conn(u["id"], ws)
+    token = ws.cookies.get(COOKIE)
+    u = same_origin(ws.headers) and session_user(token)
+    if not u:
+        return await ws.close(4001)
+    if len(hub.conns.get(u["id"], ())) >= MAX_TABS:
+        return await ws.close(1013)
+    c = hub.Conn(u["id"], ws, hash_token(token))
     first = u["id"] not in hub.conns
     hub.conns.setdefault(u["id"], set()).add(c)
     c.send("ready", views.bootstrap(u))
     if first:
-        announce(u["id"])
+        presence_changed(u["id"])
     writer = asyncio.create_task(c.writer())
     try:
         while True:
-            msg = json.loads(await ws.receive_text())
+            raw = await ws.receive_text()
+            if len(raw) > MAX_RAW:
+                await ws.close(1009)
+                break
+            msg = json.loads(raw)
             fn = handlers.get(msg.get("t"))
             if not fn:
                 continue
             try:
+                if msg["t"] != "rtc" and len(raw) > MAX_MESSAGE:
+                    raise ValueError
+                # NaN ve tek kalmış UTF-16 yarısı başkalarına iletilirse onların bağlantısını bozar
+                json.dumps(msg, ensure_ascii=False, allow_nan=False).encode()
                 if msg["t"] not in ("rtc", "ping"):
                     limit(f"ws:{c.uid}", 120, 10)
                 r = fn(c, msg.get("d"))
@@ -67,9 +83,9 @@ async def socket(ws: WebSocket):
                     await r
             except HTTPException as e:
                 c.send("error", {"message": e.detail, "for": msg["t"]})
-            except (KeyError, TypeError, ValueError, AttributeError):
+            except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
                 c.send("error", {"message": "Geçersiz istek.", "for": msg["t"]})
-    except (WebSocketDisconnect, RuntimeError, ValueError, AttributeError):
+    except (WebSocketDisconnect, RuntimeError, ValueError, AttributeError, KeyError, TypeError):  # koptu ya da JSON nesnesi değil
         pass
     finally:
         writer.cancel()
@@ -78,4 +94,4 @@ async def socket(ws: WebSocket):
         hub.conns[c.uid].discard(c)
         if not hub.conns[c.uid]:
             del hub.conns[c.uid]
-            hub.push(hub.acquaintances(c.uid), "user_update", views.user(c.uid))
+            presence_changed(c.uid)

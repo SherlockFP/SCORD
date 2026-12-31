@@ -114,6 +114,8 @@ def join(c, d):
     if ch["kind"] == "text":
         fail(422, "Burası bir ses kanalı değil.")
     old_cid = where.get(c.uid)
+    if d.get("session") and old_cid and rooms[old_cid][c.uid]["session"] != d["session"]:  # uykudan uyanan cihaz, konuşmayı sürdüren öbür cihazı düşürmesin
+        return c.send("voice_kicked", {"reason": "elsewhere", "channel_id": cid})
     old = _leave(c.uid, to=cid)
     if old and old["conn"] is not c:
         old["conn"].send("voice_kicked", {"reason": "elsewhere", "channel_id": old_cid})
@@ -121,15 +123,14 @@ def join(c, d):
     room = rooms.setdefault(cid, {})
     session = new_id()
     c.send("voice_joined", {"channel_id": cid, "peers": list(room), "session": session})
-    room[c.uid] = {"conn": c, "server_id": ch["server_id"], "muted": bool(d.get("muted")), "deaf": bool(d.get("deaf")),
+    room[c.uid] = {"conn": c, "session": session, "server_id": ch["server_id"], "muted": bool(d.get("muted")), "deaf": bool(d.get("deaf")),
                    "video": False, "screen": False, "force_muted": not p & SPEAK or (ch["server_id"], c.uid) in silenced,
                    "rtc_at": 0, "rtc_n": 0}
     where[c.uid] = cid
     _broadcast(cid)
     if old_cid != cid:
         ws.announce(c.uid)
-    if cid in watches:
-        c.send("watch", {"channel_id": cid, "state": watches[cid], "now": now()})
+    c.send("watch", {"channel_id": cid, "state": watches.get(cid), "now": now()})  # boşsa da: yeniden bağlananda bitmiş izleme kalmasın
     if ch["server_id"] is None:
         if first:
             _start_call(ch, c.uid)

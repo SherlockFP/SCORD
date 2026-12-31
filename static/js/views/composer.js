@@ -105,7 +105,7 @@ export function textInput(channelId, { value = "", label: name = "Mesaj", placeh
     if (v.slice(a - n, a) === mark && v.slice(b, b + n) === mark) { input.setSelectionRange(a - n, b + n); type(v.slice(a, b)); input.setSelectionRange(a - n, b - n); }
     else { type(mark + v.slice(a, b) + mark); input.setSelectionRange(a + n, b + n); }
   }
-  input.addEventListener("input", () => { grow(); suggest(); onchange?.(); });
+  input.addEventListener("input", () => { grow(); suggest(); onchange?.(true); });
   input.addEventListener("blur", close);
   input.addEventListener("click", () => items.length && suggest());
   input.addEventListener("keydown", e => {
@@ -137,6 +137,8 @@ export function textInput(channelId, { value = "", label: name = "Mesaj", placeh
 // ── Gönderme ── İletiler gönderilene kadar burada durur; kanal değişip geri gelinse de kaybolmaz.
 export const outbox = new Map();
 on("message", d => { if (d.nonce) outbox.delete(d.nonce); });
+on("ready", async () => { for (const m of [...outbox.values()]) if (m.lost) await m.retry(); }); // aynı nonce ile gider, sunucu ikinci kez yazmaz
+addEventListener("beforeunload", e => { if (outbox.size) e.preventDefault(); }); // gönderilmemiş mesaj sayfayla birlikte gitmesin
 
 /** p: {content, reply_to?: Message, thread_id?, files?: [yükleme], attachments?: [yüklenmiş dosya], voice?}. silent: listede bekleyen satır göstermez, hatayı fırlatır. */
 export async function sendMessage(channelId, { content = "", reply_to = null, thread_id = null, files = [], attachments = [], voice }, silent = false) {
@@ -150,9 +152,9 @@ export async function sendMessage(channelId, { content = "", reply_to = null, th
   outbox.set(nonce, m);
   files.forEach(f => { f.onprogress = () => emit("chat:progress", { nonce, p: files.reduce((n, x) => n + x.p, 0) / files.length }); });
   m.retry = async () => {
-    m.failed = null; m.pending = true; emit("chat:pending", m);
+    m.failed = null; m.lost = false; m.pending = true; emit("chat:pending", m);
     try { const message = await deliver(); outbox.delete(nonce); emit("chat:sent", { nonce, message }); setTimeout(() => files.forEach(f => f.dispose()), 30000); }
-    catch (e) { if (!outbox.has(nonce)) return; m.pending = false; m.failed = e.message; emit("chat:failed", m); if (S.route.channelId !== channelId) toast(`Mesajın gönderilemedi. ${e.message}`, { kind: "error" }); }
+    catch (e) { if (!outbox.has(nonce)) return; m.pending = false; m.failed = e.message; m.lost = !e.status; emit("chat:failed", m); if (S.route.channelId !== channelId) toast(`Mesajın gönderilemedi. ${e.message}`, { kind: "error" }); }
   };
   m.discard = () => { outbox.delete(nonce); files.forEach(f => f.dispose()); emit("chat:discard", m); };
   return m.retry();
@@ -244,24 +246,24 @@ async function record(onfinish, onclose) {
 }
 
 // ── Yazma alanı ──
-const drafts = JSON.parse(localStorage.getItem("scord_drafts") || "{}");
+const readDrafts = () => JSON.parse(localStorage.getItem("scord_drafts") || "{}"); // her seferinde okunur: başka sekme de yazmış olabilir
 
 export function composer(ch0, { threadId = null, onup, ondraft } = {}) {
   const id = ch0.id, ch = () => channel(id) || ch0, key = threadId ? `${id}:${threadId}` : id;
   let reply = null, files = [], recorder = null, slowUntil = 0, slowTimer, draftTimer, lastTyping = 0, shown = null; const typing = new Map();
   const commands = COMMANDS.filter(c => !threadId || !c.top);
   const el = h("div.composer"), replyBar = h("div.reply-bar", { hidden: true }), tray = h("div.tray", { hidden: true }), box = h("div.composer-box"), foot = h("div.composer-foot"), typingEl = h("span.typing", { role: "status" }), note = h("span.composer-note");
-  const title = threadId ? "Konuya yanıt yaz" : ch0.server_id ? `#${ch0.name} kanalına yaz` : `${channelName(ch0)} ${ch0.kind === "dm" ? "kişisine" : "grubuna"} yaz`;
+  const title = threadId ? "Konuya yanıt yaz" : ch0.server_id ? `${ch0.kind === "voice" ? "" : "#"}${ch0.name} kanalına yaz` : `${channelName(ch0)} ${ch0.kind === "dm" ? "kişisine" : "grubuna"} yaz`;
 
-  const text = textInput(id, { label: title, placeholder: title, commands, onsubmit: submit, onup, onescape: () => { if (reply) setReply(null); else text.input.blur(); }, onchange() {
+  const text = textInput(id, { label: title, placeholder: title, commands, onsubmit: submit, onup, onescape: () => { if (reply) setReply(null); else text.input.blur(); }, onchange(typed) {
     const v = text.input.value;
     sync();
-    if (v && !v.startsWith("/") && Date.now() - lastTyping > 4000) { lastTyping = Date.now(); send("typing", { channel_id: id, thread_id: threadId }); }
+    if (typed && v && !v.startsWith("/") && Date.now() - lastTyping > 4000) { lastTyping = Date.now(); send("typing", { channel_id: id, thread_id: threadId }); }
     clearTimeout(draftTimer); draftTimer = setTimeout(saveDraft, 300);
   } });
   text.input.maxLength = MAX * 2; // görünen ad kimlikten uzun ya da kısa olabilir; asıl sınır gönderirken denetlenir
   function saveDraft() {
-    const v = text.value().trim();
+    const v = text.value().trim(), drafts = readDrafts();
     if (v) drafts[key] = v; else delete drafts[key];
     localStorage.setItem("scord_drafts", JSON.stringify(drafts)); ondraft?.();
   }
@@ -379,7 +381,7 @@ export function composer(ch0, { threadId = null, onup, ondraft } = {}) {
   text.input.addEventListener("paste", e => { const list = [...e.clipboardData.files]; if (list.length) { e.preventDefault(); addFiles(list); } });
 
   fill(foot, typingEl, note); fill(el, replyBar, tray, box, foot);
-  if (drafts[key]) text.set(drafts[key]);
+  if (readDrafts()[key]) text.set(readDrafts()[key]);
   layout();
   if (ch0.server_id) loadMembers(ch0.server_id).catch(() => {}); // @tamamlama ve adlar için
   loadEmoji().catch(() => {}); // ":ad:" yazımı için
