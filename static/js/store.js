@@ -1,0 +1,95 @@
+// Uygulamanın tek durumu + olay yayıcı. Görünümler on() ile dinler; durumu yalnızca socket.js ve main.js değiştirir.
+export const S = {
+  me: null,
+  servers: new Map(),    // id → Server
+  dms: new Map(),        // id → Channel
+  users: new Map(),      // id → User (en güncel kart)
+  relations: new Map(),  // userId → {kind, since}
+  members: new Map(),    // serverId → Map(userId → Member), ilk ihtiyaçta yüklenir
+  voice: new Map(),      // channelId → [VoiceState]
+  unseen: 0,
+  config: { ice: [], turn: false, gifs: false, max_upload: 25 * 1024 * 1024 },
+  route: { name: "home" },
+  online: false,         // WebSocket bağlı mı
+  ping: null,            // sunucuya gidiş-dönüş (ms)
+};
+
+const listeners = new Map();
+/** Dinler; aboneliği kaldıran fonksiyonu döndürür. Birden çok olay boşlukla ayrılır. */
+export function on(events, fn) {
+  const names = events.split(" ");
+  for (const n of names) (listeners.get(n) || listeners.set(n, new Set()).get(n)).add(fn);
+  return () => names.forEach(n => listeners.get(n)?.delete(fn));
+}
+export function emit(event, data) {
+  for (const fn of [...(listeners.get(event) || [])]) {
+    try { fn(data, event); } catch (e) { console.error(`[${event}]`, e); }
+  }
+}
+
+export const PERM = Object.fromEntries(["ADMIN", "MANAGE_SERVER", "MANAGE_ROLES", "MANAGE_CHANNELS", "KICK", "BAN", "MANAGE_MESSAGES", "TIMEOUT",
+  "SEND", "ATTACH", "CONNECT", "SPEAK", "STREAM", "MENTION_ALL", "MANAGE_EVENTS", "INVITE", "MOVE"].map((n, i) => [n, 1 << i]));
+
+export function channel(id) {
+  if (S.dms.has(id)) return S.dms.get(id);
+  for (const s of S.servers.values()) { const c = s.channels.find(c => c.id === id); if (c) return c; }
+  return null;
+}
+export const serverOf = ch => ch?.server_id ? S.servers.get(ch.server_id) : null;
+export const can = (serverId, perm) => !serverId || !!((S.servers.get(serverId)?.perms || 0) & perm);
+
+/** Kanalda yazabilir miyim? (rol kısıtı dahil; son söz sunucunun) */
+export function canSend(ch) {
+  const s = serverOf(ch);
+  if (!s) return true;
+  if (!(s.perms & PERM.SEND)) return false;
+  return !!(s.perms & PERM.ADMIN) || !ch.send_roles.length || ch.send_roles.some(r => s.my_roles.includes(r));
+}
+
+/** Kartı günceller ve en güncel halini döndürür. */
+export function putUser(u) {
+  if (u?.id) S.users.set(u.id, { ...S.users.get(u.id), ...u });
+  return S.users.get(u?.id) || u;
+}
+export const user = id => S.users.get(id) || { id, name: "Bilinmeyen", username: "?", accent: "#8a8f98", status: "offline", custom: { emoji: "", text: "" } };
+
+export const memberOf = (serverId, userId) => S.members.get(serverId)?.get(userId);
+/** Sunucudaki görünen ad ve renk (rütbeli ilk renkli rol). */
+export function display(u, serverId) {
+  const fresh = user(u.id).username === "?" ? u : user(u.id);
+  const m = serverId && memberOf(serverId, u.id);
+  const role = m && S.servers.get(serverId)?.roles.find(r => r.color && m.roles.includes(r.id));
+  return { ...fresh, name: m?.nick || fresh.name, color: role?.color || "" };
+}
+
+export const dmPeer = ch => ch.members?.find(m => m.id !== S.me.id) || ch.members?.[0];
+export function channelName(ch) {
+  if (ch.kind === "dm") return user(dmPeer(ch)?.id).name;
+  if (ch.kind === "group") return ch.name || ch.members.filter(m => m.id !== S.me.id).map(m => m.name).join(", ") || "Boş grup";
+  return ch.name;
+}
+export const isUnread = ch => ch.last_message_id > (ch.last_read_id || 0);
+export const relation = id => S.relations.get(id)?.kind || null;
+
+// ── Tercihler: sunucuda hesaba bağlı saklanır, anında uygulanır ──
+export const DEFAULTS = {
+  theme: "gece", accent: "", density: "rahat", fontSize: 15, motion: "tam", background: "yok",
+  enterSends: true, clock24: true, showXp: true, embeds: true,
+  sounds: true, soundVolume: 60, desktop: false, notifyDm: true, notifyMention: true, notifyFriends: true, muted: {},
+  micId: "", speakerId: "", cameraId: "", inputVolume: 100, outputVolume: 100, noise: true, echo: true, gain: true,
+  voiceMode: "ses", pttKey: "Backquote", sensitivity: 35, quality: "yuksek", latency: "dusuk", userVolumes: {}, screenFps: 30,
+};
+export const pref = key => S.me?.settings?.[key] ?? DEFAULTS[key];
+export const isMuted = id => !!pref("muted")[id];
+let pending = {}, timer;
+export function setPref(key, value) {
+  S.me.settings = { ...S.me.settings, [key]: value };
+  pending[key] = value;
+  emit("prefs", key);
+  clearTimeout(timer);
+  timer = setTimeout(async () => {
+    const settings = pending; pending = {};
+    try { await (await import("./api.js")).patch("/me", { settings }); }
+    catch (e) { emit("error", { message: "Tercihler kaydedilemedi. " + e.message }); }
+  }, 500);
+}

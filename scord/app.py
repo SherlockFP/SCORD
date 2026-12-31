@@ -1,0 +1,75 @@
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
+
+from . import auth, community, db, dms, games, legacy, media, messages, servers, social, voice, ws
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
+ROOT = Path(__file__).parent.parent
+
+
+@asynccontextmanager
+async def lifespan(_):
+    db.connect()
+    legacy.import_rooms()
+    ticker = asyncio.create_task(community.ticker())
+    yield
+    ticker.cancel()
+
+
+app = FastAPI(title="SCORD", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+
+CSP = ("default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; style-src 'self' 'unsafe-inline'; "
+       "img-src 'self' data: blob: https://*.giphy.com https://i.ytimg.com; media-src 'self' blob:; connect-src 'self'; frame-src https://www.youtube.com "
+       "https://www.youtube-nocookie.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+
+
+@app.middleware("http")
+async def guard(request: Request, call_next):
+    origin = request.headers.get("origin")
+    if request.method not in ("GET", "HEAD") and origin and urlsplit(origin).netloc != request.headers.get("host"):
+        return JSONResponse({"detail": "Kaynak uyuşmuyor."}, 403)
+    r = await call_next(request)
+    r.headers["X-Content-Type-Options"] = "nosniff"
+    r.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    r.headers.setdefault("Content-Security-Policy", CSP)
+    if request.url.path.startswith("/static/fonts/"):
+        r.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    elif not request.url.path.startswith("/uploads/"):
+        r.headers["Cache-Control"] = "no-cache"  # ETag ile doğrulanır, sürüm numarası gerekmez
+    return r
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid(_, exc):
+    return JSONResponse({"detail": "Gönderilen bilgi eksik ya da hatalı."}, 422)
+
+
+for module in (auth, servers, messages, dms, social, community, games, media, voice, ws):
+    app.include_router(module.api)
+
+app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+
+
+@app.api_route("/healthz", methods=["GET", "HEAD"])
+async def health():
+    return {"ok": True}
+
+
+@app.get("/i/{code}")
+async def invite_link(code: str):
+    return RedirectResponse(f"/#/davet/{code}")
+
+
+@app.api_route("/", methods=["GET", "HEAD"])
+async def index():
+    return FileResponse(ROOT / "static" / "index.html")

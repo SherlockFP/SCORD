@@ -1,0 +1,20 @@
+// Adres çubuğu tabanlı yönlendirme (#/...). Görünümler registerView ile kendini tanıtır.
+import { S, emit } from "./store.js";
+
+const views = new Map();
+/** render(el, route) → temizlik fonksiyonu (ya da hiç). Aynı görünümde yalnızca parametre değişirse de yeniden çağrılır. */
+export const registerView = (name, render) => views.set(name, render);
+export const getView = name => views.get(name);
+
+// Görünüm → adres eşlemesi
+export function parse(hash = location.hash) {
+  const [a, b, c] = hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+  if (a === "k") return { name: "channel", channelId: +b, messageId: c ? +c : null };
+  if (a === "s") return { name: { etkinlikler: "events", siralama: "leaderboard" }[c] || "server", serverId: +b };
+  if (a === "davet") return { name: "invite", code: b };
+  if (a === "gonderi") return { name: "feed", postId: +b };
+  return { name: { akis: "feed", kesfet: "discover", bildirimler: "inbox" }[a] || "friends" };
+}
+export const go = path => { if (location.hash === `#/${path}`) emit("route", (S.route = parse())); else location.hash = `#/${path}`; };
+export const goChannel = (id, messageId) => go(`k/${id}${messageId ? `/${messageId}` : ""}`);
+addEventListener("hashchange", () => { S.route = parse(); emit("route", S.route); });
