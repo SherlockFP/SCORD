@@ -23,7 +23,7 @@ Sahibi SCORD'un önceki görünümünü şablon olarak istiyor: gece laciverti z
 Kullanıcıda `bot: true`, sunucuda `demo: true` ve `bots: n` gelir; `member_count` ve `online` yalnızca insanları sayar.
 
 - **Kişi adı yazan her yer botu belli eder.** Öğe konabiliyorsa adın hemen ardına `ui.js` `botTag(u)`, yalnızca metin konabiliyorsa (ipucu, bildirim başlığı, `option`) `store.js` `named(u)` → "Ada (bot)". Sunucu adı gösteren tanıtım yerlerinde `demoTag(s)`, oyun kartında oyuncunun altında `botTag`, sayıda `crowd(s)` → "1000 bot, 3 üye". Anket altında oylar da ayrılır: "1 kişi, 5 bot oy verdi". Botlar üye sayısına katılmaz, üye panelinde kendi başlıkları vardır.
-- Bot profilinde "gerçek bir kişi değil" cümlesi durur; arkadaşlık, özel mesaj, arama ve el sallama sunulmaz (`friendButton` bot için düğme yerine nedenini döndürür).
+- Bot profilinde kısa "SCORD botu" satırı ve adın yanında rozet durur; arkadaşlık, özel mesaj, arama ve el sallama sunulmaz (`friendButton` bot için düğme yerine nedenini döndürür).
 - Bot mesajı ses, bildirim ya da sekme sayacı üretmez; kişiden bahseder ya da onu yanıtlarsa `notification` ile gelir. Kanal "hepsi" düzeyinde olsa da böyledir.
 - Demo sunucusunun okunmamış işareti `.quiet` sınıfıyla kısıktır. Kaçırdıkların yalnızca kişiye yönelik bot mesajlarını sayar, Cevap bekleyenler hiçbirini (`scord/catchup.py`).
 - `views/home.js` `demo(liste?)` sunucusu olmayana davet kartıdır; keşfet de kullanır.
@@ -58,6 +58,15 @@ Yedi rengi `theme.js` `CHARACTERS` içinde, biçimi `css/themes.css` içindeki `
 - Perde elle verilmez: `veilOf` çizimin ölçülmüş en koyu ve en açık renginin üzerinde metin 7, öteki yazılar 4,5 kontrast tutana kadar kalınlaşır. Çizim ya da yumuşatma eğrisi değişince `node tests/hazir_olc.cjs --yaz`.
 - Katman kendi başına bir kez boyanır (`will-change`), üstündeki mesajlar değişince yeniden çizilmez. Hareket `css/hazir.css` `[data-move]` kurallarıdır; Performans modunda ve azaltılmış harekette gizlenir, pencere arkadayken durur.
 
+## Eklentiler ve "arkadaşların nerede"
+
+- Liste `views/eklentiler.js` `LIST` (ayar sayfası, açılınca iner), açık olanlar `eklenti` tercihinde (`null` = hiç dokunulmadı, `kanca.js` `SADE` geçerli; `scord/eklentiler.py` `SADE` ile aynı tutulur), seçenekleri `eklentiAyar` içindedir. `acik(id)` sorar, `ac(id, açık)` yazar.
+- **Yeni eklenti:** `LIST` satırı; kodu `js/eklenti/<dosya>.js` içinde aynı adlı, söken işlevi döndüren işlev ve `eklentiler.js` `WHERE` satırı. Tek satırlık bir denetimse çekirdekte `acik("id")` yeter. Mesaj menüsü, gönderilen metin, çizilen içerik ve tepkiler için `kanca.js` `hook("menu"|"send"|"content"|"reactions", fn)`. Bilgi paylaşan ya da görünümü örten eklenti satırına `"ozel"` yazılır, "Hepsi" onu açmaz. Saf kısım `eklenti/saf.js`; `node tests/eklenti.mjs` liste, yükleyici, simge ve SADE eşliğini de denetler. Ekranlı deneme `node tests/eklenti.cjs`.
+- **Nerede:** `S.places` (sunucudan, izinli ve ortak sunuculu kişiler) `putUser` içinde `activity` olur: ses kanalı > elle yazılan (`typed`) > açık sunucu (`type: "server"`). Görünümler yalnızca `user(id).activity` okur; yer değişince `user_update` yayınlanır. Yazı kanalı hiçbir zaman gönderilmez (`nerede.js`).
+- **Silinenin izi:** satır yalnızca açık listededir, içeriği tutmaz; kanal yeniden açılınca ya da bağlantı yenilenince kaybolur. Silinen metni saklayan bir özellik eklenmez.
+- **Kilitli kanal** satırı `serverItems` içindeki `lockedRows`; veri `server.locked` ile yalnızca sunucu ayarı açıksa gelir.
+- **Özel CSS** `eklenti/css.js`: denetimi `saf.js` `cssProblem` (url, @import, ters bölü yok), deneme kutusu CSS'in ulaşamadığı kendi penceresindedir; Ctrl+Shift+0 ve `/?guvenli=1` kapatır.
+
 ## Modüller ve dışa verdikleri
 
 | Dosya | Dışa verilenler |
@@ -87,6 +96,7 @@ Yedi rengi `theme.js` `CHARACTERS` içinde, biçimi `css/themes.css` içindeki `
 | `views/quests.js`, `views/collection.js`, `views/recap.js` | "quests" görünümü (`#/gorevler`, `#/koleksiyon`, `#/yilim`), stil `css/quests.css`. `entrance.js` sese giriş efektleri |
 | `views/word.js` | "word" görünümü (`#/kelime`, Günün kelimesi) |
 | `views/role-panel.js` | `roleCard(m)` → öğe (`update(m)`), `rolePanelModal(serverId, {channelId, message})` |
+| `views/discord.js` | `discord(ctx)` sunucu ayarlarının "discord" bölümü (stil `css/discord.css`), `bridgePop(anchor, kanal.discord)` bağlı kanalın başlığındaki açıklama. Discord'dan yazanın rozeti `botTag(u)`, metinde `named(u)` ile gelir; hesabı yoktur (`id` 0), profili açılmaz |
 | `views/automod.js` | `automod(ctx)` sunucu ayarlarının "koruma" bölümü |
 | `views/moderation.js` | `reportModal(m)`, `reports(ctx)` rapor kuyruğu, `warnModal(serverId, user)`; `REASONS` ve `reasonText(id)` `format.js` içindedir |
 | `views/translate.js` | `translateMessage(el)`, `translate(metin, dil)`, `typingPop(anchor, kanalId, onchange)`, `translating(kanalId)`. Metin tarayıcıdan doğrudan Google'a gider; tıklama ve bir kerelik onay olmadan çağırmayın |
@@ -97,7 +107,11 @@ Yedi rengi `theme.js` `CHARACTERS` içinde, biçimi `css/themes.css` içindeki `
 | `views/profile.js` | `openProfile(userId, anchor?)`, `userMenu(event, userId, serverId?)` |
 | `views/home.js` | "home" görünümü: sunucusu ve arkadaşı olmayana karşılama, olana okunmamışlar, seriler, etkinlikler ve seste olanlar |
 | `views/friends.js` | "friends" görünümü; `startDM(userIds)`, `newDmModal()` |
-| `views/feed.js` | "feed" görünümü (akış + hikâyeler) |
+| `views/feed.js` | "feed" görünümü: sekmeler (`#/akis/<sekme>`), `#/akis/etiket/<ad>`, `#/akis/kayitlar`, tek gönderi; `postFeed({user} ya da {tab})` sonsuz liste. Gönderiye girip dönünce liste ve yer beş dakika durur |
+| `views/post-card.js` | `postCard(p)` → `{el, update, destroy}`, yorum dalları, `quoteCard`, `linkCard`, `shareModal(p, adres)`; `rich(metin, bahsedilenler)` #etiketleri bağlantı yapar |
+| `views/feed-compose.js` | `postComposer({quote, link, onsent})`, `composeModal`, `suggest(kutu)` @kişi ve #etiket önerisi. Yazı taslağı cihazda durur |
+| `views/feed-tools.js` | `followButton(id, durum)`, `feedSettings()`, sessize alma, rapor, `postReports(kutu)`. Yerel olaylar: `follow {id, following}`, `feed_mute {person?}` |
+| `views/gundem.js` | Gündem sekmesi. Dış öğe hiçbir zaman gönderi kartı gibi çizilmez, kaynağının adı hep yazılır |
 | `views/inbox.js` | "inbox" görünümü; "Cevap bekleyenler" sekmesi |
 | `views/saved.js` | "saved" görünümü (mesajlar, hatırlatıcılar, zamanlanmış); `toggleSaved(m)`, `remindMenu(anchor, m)`, `remindText(ayrıştırılmış, metin)`, `scheduleMenu(anchor, run)`, `askTime({...})`, `openSpot({channel_id,message_id,thread_id,peer})`, `whenText(ms)` |
 | `when.js` | `parseWhen("20 dk çay")` → `{at, rest}` \| null (arayüzsüz, `tests/when.mjs`), `atHour(saat, gün)`, `localInput(ms)` |
@@ -105,7 +119,7 @@ Yedi rengi `theme.js` `CHARACTERS` içinde, biçimi `css/themes.css` içindeki `
 | `views/notify-level.js` | `levelMenu(anchor, id)`, `levels(id)`, `levelValue(id)`, `pickLevel(id, düzey)`. Düzeyin kendisi `store.js`: `levelOf(ch)`, `ownLevel(id)`, `setLevel(id, all\|mentions\|none\|null)`; eski `muted` tercihi `none` sayılır |
 | `views/discover.js` | "discover" ve "invite" görünümleri |
 | `views/events.js`, `views/leaderboard.js` | "events", "leaderboard" görünümleri |
-| `views/server-settings.js` | `openServerSettings(id, bolum?)` (`genel, roller, uyeler, kanallar, emojiler, sesler, raporlar, yasaklar, koruma, kayitlar, istatistik, yedek, tehlike`), `createServerFlow()`, `inviteModal(id)`, `createChannelModal(id, kategori?)`, `channelSettings(kanalId)` |
+| `views/server-settings.js` | `openServerSettings(id, bolum?)` (`genel, roller, uyeler, kanallar, emojiler, sesler, raporlar, yasaklar, koruma, discord, kayitlar, istatistik, yedek, tehlike`), `createServerFlow()`, `inviteModal(id)`, `createChannelModal(id, kategori?)`, `channelSettings(kanalId)` |
 | `views/server-modals.js` | sunucu kurma, davet, kanal pencereleri (server-settings.js üzerinden dışa verilir); `enterServer(id)`, `uploadImage(file, enUzunKenar)`, `imagePick(...)`, `loadError(e, tekrar)` |
 | `views/settings.js` | `openSettings(bolum?)`, `statusModal()` |
 | `views/voice.js` | `V` `{channelId, muted, deaf, video, screen, stats}`, `joinVoice(id)`, `leaveVoice()`, `toggleMute/Deaf/Camera/Screen()`, `setUserVolume(userId, yüzde)`, `voiceDock()` → öğe, `voiceStage(channel)` → `{el, destroy}`, `startCall(kanalId)` |

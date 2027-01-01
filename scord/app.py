@@ -9,9 +9,11 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
-from . import (assets, discord, auth, automod, bots, catchup, cloud, community, cosmetics, daily, db, dms, drafts, focus, gallery, games, legacy, looks, media, messages, moderation, music, p2p, party, progress, quests, recap, role_panels, saved, scheduled, server_backup, servers, social, sounds, storage, voice, ws)
+from . import (assets, discord, auth, automod, bots, catchup, cloud, community, cosmetics, daily, db, dms, drafts, eklentiler, focus, gallery, games, legacy, looks, media, messages, moderation, music, p2p, party, progress, quests, recap, role_panels, saved, scheduled, server_backup, servers, social, sounds, storage, voice, ws)
 from . import albums, ambience, availability, capsules, decide
 from . import admin, site_bans  # servers, automod yüklendikten sonra içe aktarılabilir (döngü)
+from . import akis, gundem
+from . import bridge  # messages.watch'a kendini yazar
 from . import cup, curcuna, referee  # curcuna: party.py içine kendini yazar
 from .core import same_origin
 
@@ -28,7 +30,7 @@ async def lifespan(_):
         legacy.import_rooms()
         party.recover()
         referee.recover()
-        tasks.extend(asyncio.create_task(job()) for job in (community.ticker, scheduled.ticker, capsules.ticker, storage.sweeper, cloud.keeper, referee.ticker, quests.ticker, bots.ticker))
+        tasks.extend(asyncio.create_task(job()) for job in (community.ticker, scheduled.ticker, capsules.ticker, storage.sweeper, cloud.keeper, referee.ticker, quests.ticker, bots.ticker, bridge.runner))
     starting = asyncio.create_task(cloud.start(open_app))
     if not cloud.enabled():
         await starting
@@ -114,8 +116,11 @@ async def not_text(_, exc):  # tek kalmış UTF-16 yarısı (\ud800) ne kaydedil
     return JSONResponse({"detail": "Metinde geçersiz bir karakter var."}, 422)
 
 
-for module in (auth, discord, servers, messages, moderation, admin, site_bans, server_backup, dms, social, community, automod, progress, role_panels, games, party, daily, media, music, voice, ws, saved, scheduled, gallery, storage, looks, catchup, drafts, focus, sounds, albums, availability, capsules, decide, cosmetics, quests, recap, cup, bots):
+for module in (auth, discord, servers, messages, moderation, admin, site_bans, server_backup, dms, social, community, automod, progress, role_panels, games, party, daily, media, music, voice, ws, saved, scheduled, gallery, storage, looks, catchup, drafts, focus, sounds, albums, availability, capsules, decide, cosmetics, quests, recap, cup, bots, bridge):
     app.include_router(module.api)
+app.include_router(eklentiler.api)
+app.include_router(akis.api)
+app.include_router(gundem.api)
 
 
 @app.get("/v/{build}/app.css")

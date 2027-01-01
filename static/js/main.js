@@ -19,6 +19,8 @@ import "./views/friends.js";
 import "./views/inbox.js";
 import "./views/saved.js";
 import "./lazy.js";
+import "./nerede.js";
+import "./eklentiler.js";
 
 const app = $("#app");
 let shell = null;
