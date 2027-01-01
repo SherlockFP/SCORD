@@ -91,13 +91,13 @@ export const relation = id => S.relations.get(id)?.kind || null;
 export const DEFAULTS = {
   theme: "klasik", accent: "", density: "rahat", fontSize: 15, motion: "tam", background: "yok",
   enterSends: true, clock24: true, showXp: true, embeds: true, shrink: true, receipts: true,
-  sounds: true, soundVolume: 60, desktop: false, notifyDm: true, notifyMention: true, notifyFriends: true, muted: {}, notify: {},
+  sounds: true, effectPack: "pulse", soundVolume: 60, desktop: false, notifyDm: true, notifyMention: true, notifyFriends: true, muted: {}, notify: {},
   micId: "", speakerId: "", cameraId: "", inputVolume: 100, outputVolume: 100, noise: true, echo: true, gain: true,
   voiceMode: "ses", pttKey: "Backquote", sensitivity: 35, quality: "yuksek", latency: "dusuk", userVolumes: {}, screenFps: 30,
   streamDraw: "arkadas", ambMix: {}, ambVolume: 60, // yayına kim çizebilir: kapali | arkadas | herkes; ambMix: {ortam sesi: 0-100}
   musicVolume: 50, musicDuck: false, duckAmount: 70, musicEq: { bass: 0, mid: 0, treble: 0 },
   emoticons: true, autoImages: false, translateOk: false, translateRead: "tr", translateTo: "en", voiceKeys: false, friendRequests: "everyone", // sonuncuyu sunucu da okur
-  screenSize: "1080p", screenMode: "oto", screenKbps: 0, screenAudio: true, screenQuick: false, screenDevice: "", globalKeys: true, deskTip: true, camSize: "720p", camFps: 30, camQuick: false, // 0 kbps = otomatik; "Quick" pencereyi atlar
+  screenSize: "1080p", screenMode: "netlik", screenKbps: 0, screenAudio: true, screenQuick: false, screenDevice: "", globalKeys: true, deskTip: true, camSize: "720p", camFps: 30, camQuick: false, // 0 kbps = otomatik; "Quick" pencereyi atlar
   voiceFilter: "yok", selfPreview: true,
   voiceView: "kutular", spatial: "hafif", tableScene: "", // kutular | masa; 3B ses: kapali | hafif | tam (yalnızca masada); "" odanın sahnesi
   leveling: false, replay: false, replayRate: 1, clipAllow: true, micChecked: false, miniCompact: false, localMuted: {}, hiddenCams: {}, // replay: "Ne dedi?"; localMuted, hiddenCams: {kişi: true}, yalnızca bende

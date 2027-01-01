@@ -262,7 +262,7 @@ export function voiceDock() {
   const notes = h("div.vd-notes", { role: "status" }); let noted = "", beat;
   const drawNotes = () => {
     const lost = lostText(), list = [lost && ["wifi-off", lost, ""], ...watchers()].filter(Boolean), sig = list.map(n => n[0] + n[1]).join(); if (sig === noted) return; noted = sig;
-    fill(notes, list.map(([ic, text, tip]) => h("p", { title: tip }, icon(ic, 14), h("span", null, text))), lost && !S.online && button("Şimdi dene", reconnect, { kind: "small" }));
+    fill(notes, list.map(([ic, text, tip]) => h("p", { title: tip, onclick: () => tip && toast(tip, { title: text, ms: 8000 }) }, icon(ic, 14), h("span", null, text))), lost && !S.online && button("Şimdi dene", reconnect, { kind: "small" }));
   };
   const el = h("section.voice-dock", { hidden: true, "aria-label": "Ses bağlantısı" },
     h("div.vd-top", null, h("div.vd-main", null, status, room), canMini && iconButton("picture-in-picture-2", "Mini pencere", toggleMini), iconButton("phone-off", "Ayrıl", leaveVoice, { class: "vd-leave" })), notes,
@@ -270,7 +270,7 @@ export function voiceDock() {
   const set = (b, on, ic, label) => { b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); b.setAttribute("aria-label", label); b.dataset.tip = label; b.replaceChildren(icon(ic)); };
   const stats = () => {
     const ms = V.stats.rtt ?? null, on = V.status === "connected", alone = on && (S.voice.get(V.channelId)?.length || 0) < 2 && !ringing();
-    status.dataset.grade = on ? grade(V.stats) : "bekliyor"; line.textContent = alone ? "Tek başınasın" : ringing() ? "Aranıyor…" : STATUS[V.status] || ""; ping.textContent = on && ms !== null ? `${ms} ms` : "";
+    status.dataset.grade = on ? grade(V.stats) : "bekliyor"; line.textContent = V.speaking.has(S.me.id) ? "Konuşuyorsun" : alone ? "Tek başınasın" : ringing() ? "Aranıyor…" : STATUS[V.status] || ""; ping.textContent = on && ms !== null ? `${ms} ms` : "";
   };
   const draw = () => {
     const ch = channel(V.channelId);
@@ -285,6 +285,7 @@ export function voiceDock() {
   };
   on("retry offline voice", () => V.channelId && drawNotes());
   on("voice:me voice:ringing channel_update server_update ready", draw);
+  on("voice:level", ({ userId }) => V.channelId && userId === S.me.id && stats());
   on("voice:stats voice", () => V.channelId && stats());
   draw();
   return el;

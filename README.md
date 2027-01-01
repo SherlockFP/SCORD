@@ -1,11 +1,13 @@
 # SCORD
 
+[Rust Windows önizlemesi, Discord OAuth2 ve yerel kullanım](docs/SCORD-Windows.md)
+
 Arkadaş grupları için sohbet, ses ve paylaşım uygulaması. FastAPI + SQLite sunucu, derleme gerektirmeyen JavaScript arayüz.
 
 - **Sohbet:** özel mesaj ve gruplar (çevrimdışıyken de ulaşır, görüldü bilgisi), sunucular ve kanallar, konular, yanıtlar, tepkiler, anket, sesli mesaj, dosya, çıkartma, arama; kaydedilenler, hatırlatıcılar, zamanlanmış mesajlar, medya galerisi, sohbete özel bildirim düzeyi
 - **Kolaylıklar:** yokken kaçırdıklarının özeti, cevap bekleyen mesajlar, gönderdiğini 5 saniye içinde geri alma, cihazlar arasında eşitlenen taslaklar, süreli odak saati, kod ve Excel tablosu tanıyan yapıştırma, göndermeden önce fotoğrafta kırpma ve gizleme, metin kısayolları (`;adres`), favoriler, "buraya kadar okudum" işareti
 - **Hareket:** mesaj efektleri (konfeti, havai fişek, kalpler, biriken kar, farenin patlattığı balonlar, şimşek, fısıltı, çarpma, dev yazı; gönder düğmesine sağ tık, basılı tutma ya da `/efekt`), kutlama sözcükleri, kıpırdayan simgeler, yönlü geçişler, imleci izleyen maskot; yoğunluğu Sade, Normal ya da Coşkulu
-- **Ses ve görüntü:** susarken ya da ekrana bakılmazken veri harcamaz, doğrudan kişiden kişiye, kanal başına 256 kbps'e kadar, 360p'den 4K'ya ve 15'ten 300 FPS'e ekran paylaşımı (seçimler yayın kesilmeden değişir, gerçek değerler kutucukta yazar), kamera, birlikte YouTube izleme, ses efektleri, canlı ping ve paket kaybı
+- **Ses ve görüntü:** susarken ya da ekrana bakılmazken veri harcamaz, doğrudan kişiden kişiye, kanal başına 256 kbps'e kadar, 360p'den 4K'ya ve 15–300 FPS hedefli ekran paylaşımı (seçimler yayın kesilmeden değişir, gerçek değerler kutucukta yazar), kamera, birlikte YouTube izleme, ses efektleri, canlı ping ve paket kaybı
 - **Ses kolaylıkları:** ses dengeleme, kaçırılan lafı tekrar dinleme (Ne dedi?), yayından son 30 saniyelik klip, oyunun üstünde duran mini pencere (Chrome ve Edge), ses değiştirici, mikrofon kontrolü ve sorun ipuçları, kendi ses efektlerin, kişiye özel düzey ve bağlantı özeti, ayarlanabilir kısayollar
 - **Masa:** isteyen ses kanalını masa olarak görür. Herkes bir sandalyede oturur, yerini sürükleyerek değiştirir ve oturduğu yönden 3B duyulur (kulaklıkla). Beş sahne: kafe, kamp ateşi, toplantı, uzay, balkon gece. Birine eğilip fısıldayınca mikrofon yalnızca ona gönderilir
 - **Müzik botu:** `!çal şarkı`, `!geç`, `!dur`, `!sıra` (`!p`, `!skip`, `!stop` de olur) ya da çaların kendisi: YouTube ve bilgisayardaki ses dosyaları herkeste aynı anda, sürüklenen sıra, tekrar, karıştırma, oylama, DJ modu, çalma listeleri, geçmiş, dosyalarda ekolayzer
@@ -45,6 +47,7 @@ Sonra `http://localhost:8000`. Mikrofon ve kamera yalnızca `localhost` ya da **
 | `SCORD_STUN_URLS` | Varsayılan Google STUN yerine kullanılacak adresler |
 | `SCORD_YOUTUBE_KEY` | Müzik botunda şarkıyı adıyla aramayı açar. [Google Cloud](https://console.cloud.google.com/apis/library/youtube.googleapis.com) üzerinden "YouTube Data API v3" anahtarı alın (ücretsiz, günde yaklaşık 100 arama). Yoksa bağlantı ve ses dosyası çalar, ad araması yalnızca önceki şarkılara bakar |
 | `SCORD_GIPHY_KEY` | GIF aramasını açar; yoksa GIF sekmesi görünmez |
+| `SCORD_OWNER_ENABLED` | Yalnız scordgg.onrender.com üzerinde ilk geçişte bulunan @sherlock hesabını kimliğiyle yönetici olarak sabitler. Devre dışı bırakmak için 0 gir. [Yasak türleri ve veri kullanımı](docs/SCORD-Windows.md) |
 | `SCORD_ADMINS` | Site yöneticilerinin kullanıcı adları, virgülle ayrılmış. **Önce hesabı açın, sonra yazın:** listedeki adla yeni hesap açılamaz. Ayarlar'da Site yönetimi bölümünü açar; bütün sunuculara girip yönetebilir, özel mesajları göremez. |
 | `SCORD_IP_HEADER` | Giriş ve kayıt denemeleri adres başına sınırlıdır. Bir vekil sunucunun arkasındaysanız, istemci adresini **her istekte kendisi yazan** başlığın adı (nginx, Caddy: `X-Forwarded-For`, son adres alınır; Cloudflare: `CF-Connecting-IP`). Render'da kendiliğinden ayarlıdır. Vekil yoksa boş bırakın: istemci bu başlığı uydurabilir. Vekil varken boş kalırsa herkes aynı adresten görünür; sınırlar kimse kilitlenmesin diye on kat gevşer. |
 | `SCORD_BOTS` | Canlı demo: üyeleri bot olan üç açık sunucu (bkz. aşağıda). `1` açar, `0` kapatıp siler. Boşsa yalnızca Render'da açıktır. |
@@ -157,7 +160,7 @@ node tests/plan.mjs && node tests/ink.mjs && node tests/ambience.mjs
 
 ```bash
 node tests/e2e.cjs && node tests/comfort.cjs && node tests/together.cjs && node tests/effects.cjs
-node tests/e2e.cjs && node tests/comfort.cjs && node tests/music_sim.cjs && node tests/street.cjs
+node tests/e2e.cjs && node tests/comfort.cjs && node tests/music_sim.cjs && node tests/street.cjs && node tests/mobile.cjs
 ```
 
 Hız ölçümü (ağır örnek veri, yavaşlatılmış işlemci):
