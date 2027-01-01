@@ -116,7 +116,7 @@ def online_counts(server_ids) -> dict[int, int]:
 
 def _preview(s, online: int) -> dict:
     return {"id": s["id"], "name": s["name"], "icon": s["icon"], "banner": s["banner"], "description": s["description"],
-            "member_count": db.val("SELECT count(*) FROM members WHERE server_id=?", s["id"]), "online": online}
+            "online": online, **views.head_count(s["id"])}
 
 
 def _add_member(server_id: int, user_id: int):
@@ -170,6 +170,7 @@ def delete_server(server_id: int):
             voice.drop_user(v["user"]["id"], server_id)
     users = hub.server_users(server_id)
     db.run("DELETE FROM servers WHERE id=?", server_id)
+    hub.demo.pop(server_id, None)
     hub.push(users, "server_remove", {"id": server_id, "reason": "deleted"})
 
 
@@ -374,9 +375,9 @@ def _fold(value: str) -> str:
 async def discover(me: Me, q: str = ""):
     # shortcut: arama bellekte (SQLite Türkçe büyük/küçük harf bilmez), on binlerce açık sunucuda FTS'e taşıyın
     q = _fold(q.strip()[:50])
-    found = [s for s in db.rows("""SELECT s.*, u.name owner FROM servers s LEFT JOIN users u ON u.id=s.owner_id WHERE public=1
+    found = sorted((s for s in db.rows("""SELECT s.*, u.name owner FROM servers s LEFT JOIN users u ON u.id=s.owner_id WHERE public=1
                                    ORDER BY (SELECT count(*) FROM members WHERE server_id=s.id) DESC, s.id""")
-             if any(q in _fold(s[k] or "") for k in ("name", "description", "owner"))][:60]
+             if any(q in _fold(s[k] or "") for k in ("name", "description", "owner"))), key=lambda s: s["id"] in hub.demo)[:60]  # gerçek sunucular önce
     online = online_counts([s["id"] for s in found])
     mine = {r[0] for r in db.rows("SELECT server_id FROM members WHERE user_id=?", me["id"])}
     return [_preview(s, online[s["id"]]) | {"joined": s["id"] in mine, "owner": s["owner"],
@@ -804,7 +805,7 @@ async def stats(server_id: Id, me: Me):
         chans[r["channel_id"]] = chans.get(r["channel_id"], 0) + r["n"]
         if r["author_id"]:  # eski sürümden aktarılan mesajların sahibi olmayabilir
             people[r["author_id"]] = people.get(r["author_id"], 0) + r["n"]
-    today = (now() + TR) // DAY
+    today, heads = (now() + TR) // DAY, views.head_count(server_id)
     days = {id_: n for id_, n in db.rows("""SELECT ((id>>10) + ?) / ? d, count(*) FROM messages
         WHERE channel_id IN (SELECT value FROM json_each(?)) AND id>=? AND kind<>'system' GROUP BY d""",
                                          id_time(0) + TR, DAY, ids, id_at((today - 6) * DAY - TR))}
@@ -813,7 +814,7 @@ async def stats(server_id: Id, me: Me):
         return sorted(counts.items(), key=lambda kv: -kv[1])[:5]
     return {"owner": views.user(db.val("SELECT owner_id FROM servers WHERE id=?", server_id)), "created_at": id_time(server_id), "channels": len(names),
             "roles": db.val("SELECT count(*) FROM roles WHERE server_id=? AND is_default=0", server_id),
-            "members": db.val("SELECT count(*) FROM members WHERE server_id=?", server_id), "online": online_counts([server_id])[server_id],
+            "members": heads.pop("member_count"), **heads, "online": online_counts([server_id])[server_id],
             "messages": sum(chans.values()),
             "messages_7d": [{"day": str(date.fromordinal(EPOCH_DAY + d)), "count": days.get(d, 0)} for d in range(today - 6, today + 1)],
             "top_channels": [{"id": c, "name": names[c], "count": n} for c, n in best(chans)],

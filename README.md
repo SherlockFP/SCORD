@@ -40,6 +40,9 @@ Sonra `http://localhost:8000`. Mikrofon ve kamera yalnızca `localhost` ya da **
 | `SCORD_GIPHY_KEY` | GIF aramasını açar; yoksa GIF sekmesi görünmez |
 | `SCORD_ADMINS` | Site yöneticilerinin kullanıcı adları, virgülle ayrılmış. **Önce hesabı açın, sonra yazın:** listedeki adla yeni hesap açılamaz. Ayarlar'da Site yönetimi bölümünü açar; bütün sunuculara girip yönetebilir, özel mesajları göremez. |
 | `SCORD_IP_HEADER` | Giriş ve kayıt denemeleri adres başına sınırlıdır. Bir vekil sunucunun arkasındaysanız, istemci adresini **her istekte kendisi yazan** başlığın adı (nginx, Caddy: `X-Forwarded-For`, son adres alınır; Cloudflare: `CF-Connecting-IP`). Render'da kendiliğinden ayarlıdır. Vekil yoksa boş bırakın: istemci bu başlığı uydurabilir. Vekil varken boş kalırsa herkes aynı adresten görünür; sınırlar kimse kilitlenmesin diye on kat gevşer. |
+| `SCORD_BOTS` | Canlı demo: üyeleri bot olan üç açık sunucu (bkz. aşağıda). `1` açar, `0` kapatıp siler. Boşsa yalnızca Render'da açıktır. |
+| `SCORD_AI_KEY` | İsteğe bağlı: demo botları gerçek kişilere yapay zekâyla cevap verir ve yeni sohbetler yazar |
+| `SCORD_AI_MODEL`, `SCORD_AI_URL`, `SCORD_AI_DAILY` | Model (`gpt-6-luna`), OpenAI uyumlu adres (`https://api.openai.com/v1/chat/completions`) ve günlük en çok çağrı (200) |
 | `SCORD_DATABASE_FILE` | Eski sürümün `rooms.json` dosyası |
 
 ### Render ücretsiz plan (kalıcı disk yok)
@@ -54,6 +57,18 @@ Sonra `http://localhost:8000`. Mikrofon ve kamera yalnızca `localhost` ya da **
 4. Yeniden yayınlanınca `/healthz` adresinde `"storage":"github"` yazmalı.
 
 Değişiklikler yaklaşık dakikada bir kaydedilir, düzgün kapanışta kayıp olmaz; ani çökmede son dakika gidebilir. Depo herkese açıksa ya da GitHub'a ulaşılamıyorsa site boş açılmaz, sebebini gösterip bekler. Kişi başı dosya alanı bu kipte 100 MB'tır (`SCORD_USER_QUOTA_MB`). Yedek depoyu uygulamanın kod deposuyla aynı yapmayın: her dosya bir commit'tir, Render'ı sürekli yeniden yayınlatır.
+
+### Canlı demo botları
+
+Yeni gelen biri uygulamayı canlı görsün diye üç açık sunucu kurulur: SCORD Meydanı (1000 bot), Oyun Köyü (240) ve Kod ve Kahve (120). Aynı 1000 bottur; hepsinde **BOT** etiketi, sunucularda **Canlı demo** yazar, insan ve bot sayıları ayrı gösterilir. Sorulunca bot olduklarını söylerler. Botlar yalnızca demo sunucusunda açık biri varken konuşur, öbür sunuculara ve özel mesajlara giremez.
+
+Render'da hiçbir ayar gerekmez. Yönetmek için Render → servis → **Environment**:
+
+- **Kapatmak:** `SCORD_BOTS` = `0`. Yeniden başlayınca botlar, demo sunucuları ve **oradaki bütün mesajlar** (insanlarınki dahil) silinir, hesaplar durur. Tek bir demo sunucusunu Site yönetimi'nden de silebilirsiniz, geri gelmez.
+- **Yapay zekâ (isteğe bağlı, ücretlidir):** [OpenAI anahtarı](https://platform.openai.com/api-keys) oluşturup `SCORD_AI_KEY` değerine yapıştırın. **Anahtarı yalnızca Render'daki bu alana yazın;** koda, GitHub'a, sohbete ya da ekran görüntüsüne koymayın. Sağlayıcının panelinden harcama sınırı da belirleyin. Demo kanallarında yazılan son satırlar ve görünen adlar bu sağlayıcıya gönderilir; bu, sunucuların `hakkında` kanalında yazar.
+- Anahtar yoksa ya da günlük hak biterse hazır sohbetler ve yanıtlar kullanılır. Hazır sohbetler akşam temposunda Meydan'da yaklaşık 5, Oyun Köyü ve Kod ve Kahve'de yaklaşık 2 saat izlenince biter; sonra en eskisinden başlayarak yinelenir.
+
+GitHub yedeği bot sohbeti için sürekli çalışmaz: yalnızca botlar konuştuysa en çok saatte bir ve düzgün kapanırken kaydedilir, insanların yazdıkları eskisi gibi kaydedilir.
 
 ### Ücretli barındırma
 

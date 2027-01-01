@@ -97,3 +97,4 @@
   .invite-text, .invite-actions { padding-inline: 20px; } .lb-row { padding: 10px 6px; gap: 10px; } .podium { gap: 6px; } .lb-rank { width: 22px; } :is(.event-card, .server-card, .modal, .game-card) .btn.small { min-height: 38px; }
   .modal-card > footer .push { padding-inline: 10px; }
 }
+.server-card > .demo-tag { align-self: flex-start; margin: 6px 16px 0; } .invite-text .demo-tag { justify-self: center; margin: 0 auto; } .lb-name { gap: 6px; }

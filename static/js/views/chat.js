@@ -1,6 +1,6 @@
 // Kanal görünümü: üst çubuk, mesaj listesi (iki yöne sayfalama, kaydırma sabitleme, okundu), yan paneller.
 import * as api from "../api.js";
-import { PERM, S, can, channel, channelName, dmPeer, emit, isUnread, on, pref, relation, serverOf, setPref, user } from "../store.js";
+import { PERM, S, can, channel, channelName, dmPeer, emit, isUnread, on, pref, relation, serverOf, setPref, user, named } from "../store.js";
 import { loadMembers } from "../socket.js";
 import { add, avatar, button, dayOf, empty, fill, h, icon, iconButton, modal, oops, popover, segmented, select, spinner, toast } from "../ui.js";
 import { format } from "../format.js";
@@ -449,7 +449,7 @@ function chatView(id) {
     q.onkeydown = e => { if (e.key === "Enter") { clearTimeout(timer); run(); } if (e.key === "Escape") { closePanel(true); restoreMembers(); } };
     const chips = h("div.chips", { role: "group", "aria-label": "İçerik türü" }, [["image", "Görsel", "image"], ["file", "Dosya", "file"], ["link", "Bağlantı", "link"], ["voice", "Ses", "mic"]].map(([v, l, ic]) => h("button.chip", { type: "button", "aria-pressed": "false", onclick: e => { has = has === v ? "" : v; [...chips.children].forEach(b => { const on = b === e.currentTarget && !!has; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }); run(); } }, icon(ic, 14), l)));
     const el = h("aside.search-panel", { "aria-label": "Arama" }, panelHead("Ara"), h("div.search-form", null, q, s && segmented([["channel", "Bu kanal"], ["server", "Bütün sunucu"]], scope, v => { scope = v; run(); }, "Arama yeri"), chips,
-      select([["", "Herkesten"], ...who.map(u => [u.id, user(u.id).name]).sort((a, b) => a[1].localeCompare(b[1], "tr"))], "", v => { from = v; run(); })), results);
+      select([["", "Herkesten"], ...who.map(u => [u.id, named(user(u.id))]).sort((a, b) => a[1].localeCompare(b[1], "tr"))], "", v => { from = v; run(); })), results);
     el.querySelector("select").setAttribute("aria-label", "Gönderen");
     openPanel({ kind: "search", el, destroy() { turn++; clearTimeout(timer); CSS.highlights?.delete("arama"); } });
     hint(); q.focus();

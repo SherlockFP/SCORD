@@ -69,6 +69,11 @@ export function display(u, serverId) {
   return { ...fresh, name: m?.nick || fresh.name, color: readable(role?.color) };
 }
 
+/** Yalnızca metin konabilen yerlerde (ipucu, bildirim başlığı) bot adının yanına yazılır; öğe konabilen yerde ui.js botTag. */
+export const named = u => u.bot ? `${u.name} (bot)` : u.name;
+/** Kaç kişi: botlar her zaman ayrı sayılır. */
+export const crowd = s => `${s.bots ? `${s.bots} bot, ` : ""}${s.member_count} üye`;
+
 export const dmPeer = ch => ch.members?.find(m => m.id !== S.me.id) || ch.members?.[0];
 export function channelName(ch) {
   if (ch.kind === "dm") return user(dmPeer(ch)?.id).name;

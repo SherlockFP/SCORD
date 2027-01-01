@@ -16,6 +16,16 @@ Derleme adımı yok: `static/js` içindeki ES modülleri doğrudan yüklenir. `s
 
 Sahibi SCORD'un önceki görünümünü şablon olarak istiyor: gece laciverti zemin, indigo vurgu, mor yuvarlak maskeli logo (`static/logo.svg`), solda ray, yanında kenar çubuğu, sağda düz sohbet alanı, 14–18 px köşeli ince kenarlıklı kartlar. Amaç onu tanınır biçimde koruyup daha temiz, tutarlı ve akıcı yapmaktır; farklı bir marka yaratmak değil. Varsayılan tema **`klasik`** (`:root` değerleri). Amber/kehribar yalnızca `gece` temasıdır. Mor-pembe geçiş (`--accent-grad`) sadece ana eylem düğmesinde kullanılır. Maskot: mor yuvarlak gövde, beyaz göz maskesi, koyu gözler. Giriş ekranı ortada tek karttır. Ekran görüntülerini `klasik` ve `gun` temasında kontrol edin.
 
+## Botlar ve canlı demo (ürün kuralı, gevşetilmez)
+
+Kullanıcıda `bot: true`, sunucuda `demo: true` ve `bots: n` gelir; `member_count` ve `online` yalnızca insanları sayar.
+
+- **Kişi adı yazan her yer botu belli eder.** Öğe konabiliyorsa adın hemen ardına `ui.js` `botTag(u)`, yalnızca metin konabiliyorsa (ipucu, bildirim başlığı, `option`) `store.js` `named(u)` → "Ada (bot)". Sunucu adı gösteren tanıtım yerlerinde `demoTag(s)`, sayıda `crowd(s)` → "1000 bot, 3 üye". Botlar üye sayısına katılmaz, üye panelinde kendi başlıkları vardır.
+- Bot profilinde "gerçek bir kişi değil" cümlesi durur; arkadaşlık, özel mesaj, arama ve el sallama sunulmaz (`friendButton` bot için düğme yerine nedenini döndürür).
+- Bot mesajı ses, bildirim ya da sekme sayacı üretmez; kişiden bahseder ya da onu yanıtlarsa `notification` ile gelir. Kanal "hepsi" düzeyinde olsa da böyledir.
+- Demo sunucusunun okunmamış işareti `.quiet` sınıfıyla kısıktır. Kaçırdıkların yalnızca kişiye yönelik bot mesajlarını sayar, Cevap bekleyenler hiçbirini (`scord/catchup.py`).
+- `views/home.js` `demo(liste?)` sunucusu olmayana davet kartıdır; keşfet de kullanır.
+
 ## Karakterli temalar
 
 Yedi rengi `theme.js` `CHARACTERS` içinde, biçimi `css/themes.css` içindeki `[data-char="kimlik"]` kurallarındadır. Dosya ilk açılışta inmez; yazı tipleri ve `static/art` çizimleri de yalnızca kullanan temada iner. Yeni karakterli tema: `CHARACTERS` satırı, `themes.css` bölümü (`.scene`, `.spinner`, `.mini[data-char]`, `--mascot`), `static/art/maskot-<kimlik>.svg`, `sfx.js` `VOICES` satırı; `node tests/theme.mjs` hepsini arar.

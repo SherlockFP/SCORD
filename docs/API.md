@@ -6,12 +6,12 @@ Kimlik doğrulama: `scord_session` HttpOnly çerezi. JSON gövdesi en çok 1 MB.
 
 ## Biçimler
 
-- **User** `{id, username, name, avatar, accent, status: online|idle|dnd|offline, custom:{emoji,text}, activity: null | {type:"voice", name, channel_id} | {type:"game"|"listen"|..., name}}` (`activity` = içinde olduğu ses kanalı ya da kullanıcının elle girdiği etkinlik; `quiet_until`: odak saatinin bitişi (ms) ya da null)
+- **User** `{id, username, name, avatar, accent, status: online|idle|dnd|offline, custom:{emoji,text}, activity: null | {type:"voice", name, channel_id} | {type:"game"|"listen"|..., name}}` (`activity` = içinde olduğu ses kanalı ya da kullanıcının elle girdiği etkinlik; `quiet_until`: odak saatinin bitişi (ms) ya da null; `bot:true` yalnızca demo botlarında bulunur, bkz. bots.py)
 - **Me** = User + `{banner, bio, pronouns, birthday:"MM-DD"|"", dm_policy: everyone|friends, settings:{}, focus:null|{until,allow}}` (status burada seçilen değer; `invisible` olabilir)
 - **Profile** = User + `{banner,bio,pronouns,birthday,created_at,relation:kind|null,note,mutual_servers:[{id,name,icon}],mutual_friends:[User],posts:int,badges:[{id,at}]}`
 - **Role** `{id,name,color,position,perms,hoist,is_default}`
 - **Channel** `{id,server_id|null,kind: text|voice|dm|group,name,icon,topic,category,position,slowmode(sn),bitrate(kbps),view_roles:[id],send_roles:[id],owner_id,last_message_id}`; özel kanallarda `members:[User]` ve `seen:{userId:last_read_id}` ("görüldü"; `settings.receipts=false` olanlar yer almaz); kişiye özel yanıtlarda `last_read_id, mentions`. Ses kanallarının da yazılı sohbeti vardır.
-- **Server** `{id,name,icon,banner,description,owner_id,invite,public,welcome,welcome_channel,theme:null|{id,name,colors},perms,member_count,my_roles:[id],roles:[Role],emojis:[{id,name,url}],voice_rules:{replay,own_sounds},channels:[Channel]}`
+- **Server** `{id,name,icon,banner,description,owner_id,invite,public,welcome,welcome_channel,theme:null|{id,name,colors},perms,member_count,demo?:true,bots?:n,my_roles:[id],roles:[Role],emojis:[{id,name,url}],voice_rules:{replay,own_sounds},channels:[Channel]}`
 - **Member** `{user:User,nick,joined_at,xp,timeout_until,roles:[id]}`
 - **Message** `{id,channel_id,author:User,content,kind,reply_to:null|{id,author,content,kind,attachments:n}|{id,deleted:true},thread_id,thread:null|{count,last_id},attachments:[{url,name,size,type,w?,h?}],meta,reactions:[{emoji,users:[id]}],edited_at,pinned,created_at}`
   - `kind=text`; `voice`: `meta={duration(sn), wave:[0..100 × ≤64]}`, tek ses eki
@@ -52,6 +52,12 @@ Paylaşım bağlantıları: `/i/KOD` sunucu daveti, `/u/kullanici` arkadaş ekle
 - Süreli davetler: `GET /servers/{id}/invites` (INVITE; MANAGE_SERVER hepsini, diğerleri kendininkini görür) → `[{code,by:User,uses,max_uses,expires_at|null,created_at}]` · `POST {minutes?:5-525600, max_uses?:0-1000}` · `DELETE /servers/{id}/invites/{code}`. Kod `/i/KOD` ve `/invites/{code}` ile kalıcı davet gibi çalışır; `GET /invites/{code}` yanıtında `expires_at` vardır. Kullanım yalnızca gerçek katılımda sayılır.
 - `/discover` öğelerinde `owner` (ad) ve `channels` (herkese açık kanal sayısı), `/servers/{id}/stats` içinde `owner:User, created_at, channels, roles` vardır.
 - `PATCH /channels/{id} {expire: dakika, 0-1440}`: yalnızca ses kanalı. Bundan sonra yazılanlar süresi dolunca silinir (dakikada bir, `message_delete` yayınlanır), sabitlenenler kalır. Channel'da `expire` olarak döner.
+
+### bots.py: canlı demo
+- Demo sunucularında `demo:true` ve `bots:n` bulunur: Server, `/discover` öğeleri, `/invites/{code}` içindeki `server`, `/servers/{id}/stats`, `/admin/servers`. Oralarda `member_count` (`stats.members`) ve `online` yalnızca insanları sayar. Öbür sunucularda bu iki alan yoktur. `/discover` gerçek sunucuları önce döndürür.
+- Bot kullanıcıda `bot:true` vardır, `avatar` `/bots/1/{0-9999}.svg` adresidir (sunucu simgesi `/bots/1/{meydan|oyun|kod}.svg`, kapağı `...-kapak.svg`). Durumları ve yazdıkları insanlarınkiyle aynı olaylarla gelir (`user_update`, `typing`, `message`, `reaction`). Eski mesajları sessizce budanır (kanal başına en yeni 150), `message_delete` yayınlanmaz.
+- Bota arkadaşlık isteği, özel mesaj ve el sallama 403, oyun daveti 422 döner. Bot; kişi aramasında, arkadaş önerilerinde ve sıralamalarda yer almaz. `_bot` ile biten kullanıcı adı alınamaz (409).
+- `/admin/overview`: `users`, `servers`, `messages` botsuz sayılardır; `bots`, `demo_servers`, `bot_messages` ayrıdır.
 
 ### moderation.py `/api`
 - `POST /messages/{id}/report {reason: spam|harassment|safety|other, note?}`: yalnızca sunucu mesajları, kişi başı mesaj başına bir kez. Mesajları yönetebilenlere `report` bildirimi gider (raporlayanın adı bildirimde yoktur, kuyrukta vardır).
