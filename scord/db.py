@@ -241,7 +241,7 @@ CREATE TABLE IF NOT EXISTS word_plays(
 -- Canlı demo botları (bots.py). key: cast.json'daki karakter, "@meydan" gibi sunucu rehberi ya da boş (sessiz üye).
 CREATE TABLE IF NOT EXISTS bots(user_id INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE, key TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS bot_servers(server_id INTEGER PRIMARY KEY REFERENCES servers ON DELETE CASCADE, key TEXT NOT NULL);
--- Söylenenler: sahne kimliği ya da "r:kanal:tür:sıra" (hazır yanıt) → son söylendiği an, 0 = hiç. body: yapay zekânın yazdığı sahne. "ai:gün" satırında at o günkü çağrı sayısıdır.
+-- Söylenenler: sahne kimliği ya da "r:kanal:tür:sıra" (hazır yanıt) → son söylendiği an, 0 = hiç. body: yapay zekânın yazdığı sahne. "ai:gün" satırında at o günkü çağrı sayısıdır. "p:sıra": botların açtığı anket; "t:konu:sunucu": at, konunun açıldığı gün.
 CREATE TABLE IF NOT EXISTS bot_scenes(id TEXT PRIMARY KEY, at INTEGER NOT NULL, body TEXT NOT NULL DEFAULT '') WITHOUT ROWID;
 -- Günlük görevler, yıldız ve koleksiyon (quests.py, cosmetics.py). day = progress.today().
 CREATE TABLE IF NOT EXISTS quests(
