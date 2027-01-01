@@ -103,7 +103,7 @@ export const DEFAULTS = {
   boardVolume: 100, soundLevels: {}, hotkeys: {}, // soundLevels: {ses: 0-100}; hotkeys: {eylem: "Ctrl+Shift+M"}, bkz. hotkeys.js
   // Görünüm (bkz. look.js). theme: tema kimliği ya da "ozel-<id>"; themes: {id: {name, c: 42 hane}}; wall: {url, dim, blur, all} | null
   themes: {}, themeAuto: "kapali", themeDay: "gun", themeNight: "klasik", dayFrom: "06:00", dayTo: "18:00", font: "onest", zoom: 100, contrast: false,
-  chatStyle: "duz", bubble: "yumusak", emojiSize: "orta", wall: null, channelWalls: true, streamer: "yayin", focusSide: true,
+  chatStyle: "duz", bubble: "yumusak", emojiSize: "orta", wall: null, wallMove: true, channelWalls: true, streamer: "yayin", focusSide: true,
   themeFont: true, themeSound: true, themeFavs: [], serverThemes: {}, // karakterli temanın yazı tipi ve sesi; yıldızlı temalar; {sunucu: önerdiği tema kabul edildi mi}
   // Kolaylıklar: undoSend saniye (0 kapalı), dblReact emoji ("" kapalı), catchupAfter saat (0 kapalı), snippets [{k, t}], favs ["k<kanal>" | "u<kişi>"], bookmarks {kanal: mesaj}, focusAllow son odak saatinin izinlileri
   undoSend: 5, dblReact: "❤️", swipeReply: true, smartPaste: true, formatBar: true, draftSync: true, usedFirst: true, catchupAfter: 3, snippets: [], favs: [], bookmarks: {}, focusAllow: [],

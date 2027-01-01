@@ -36,6 +36,14 @@ Yedi rengi `theme.js` `CHARACTERS` içinde, biçimi `css/themes.css` içindeki `
 - `color-mix` açık tonlarda `oklch` ile pembeye kayar; burada `oklab` kullanın.
 - Türkçe harfleri (ğ ş İ) eksik olan yazı tipleri çoktur; eklemeden önce deneyin.
 
+## Hazır çizimler
+
+`static/hazir` altında beş klasör vardır: `zemin`, `avatar`, `sunucu`, `kanal`, `kapak`. Sunucu yalnızca klasörde gerçekten duran dosyaların adresini, o türün alanına kabul eder (`core.READY`, `core.asset(..., ready="tür")`). Yeni çizim: dosyayı klasöre, adını `hazir-veri.js` listesine ekleyin; `tests/hazir.mjs` ikisini karşılaştırır, boyutu ve içeriği denetler. Silinen dosyayı seçmiş kullanıcıda resim boş kalır, bu yüzden dosya silmeyin.
+
+- Zeminin iki hâli aynı dosyadadır: düz adres gece, `#gun` gündüz (`#gun:target .sınıf` kuralları). Açık temada gündüz hâli kullanılır.
+- Perde elle verilmez: `veilOf` çizimin ölçülmüş en koyu ve en açık renginin üzerinde metin 7, öteki yazılar 4,5 kontrast tutana kadar kalınlaşır. Çizim ya da yumuşatma eğrisi değişince `node tests/hazir_olc.cjs --yaz`.
+- Katman kendi başına bir kez boyanır (`will-change`), üstündeki mesajlar değişince yeniden çizilmez. Hareket `css/hazir.css` `[data-move]` kurallarıdır; Performans modunda ve azaltılmış harekette gizlenir, pencere arkadayken durur.
+
 ## Modüller ve dışa verdikleri
 
 | Dosya | Dışa verilenler |
@@ -116,6 +124,7 @@ Yedi rengi `theme.js` `CHARACTERS` içinde, biçimi `css/themes.css` içindeki `
 | `legacy-prefs.js` | `TABLE`: eski localStorage anahtarı → yeni tercih, "ready" ile bir kez taşınır |
 | `views/theme-studio.js` | `themeEditor(id?)`, `useTheme(id)`, `shareTheme(anchor, id)`, `importTheme()`, `themeCard(ad, kod)`, `miniTheme(id, renkler?)` |
 | `views/theme-picker.js` | `themePicker(seç, kapat)` → `{el, destroy}` ayarlardaki tema seçici (gruplar, arama, favori, rastgele, önizleme, uygulamada dene) |
+| `views/hazir.js`, `views/hazir-veri.js` | hazır çizimler (`static/hazir/<tür>`): `pickReady(tür, şimdiki)` → adres ya da null (avatar, sunucu, kanal, kapak), `pickBackdrop({url, dim}, başlık?)` → `{url, dim}`; `dress(kutu, look)` zemin katmanı (çağıran `look.js` `dress`, ilk kullanımda indirir). Liste ve perde hesabı `hazir-veri.js` içindedir (saf, `node tests/hazir.mjs`) |
 | `views/server-theme.js` | `serverThemeItem(sunucu)` menü satırı, `serverThemeField(ctx, mini)` yönetici seçimi, `answerServerTheme(evet, id?)`; bir kerelik soruyu kendisi gösterir |
 | `views/pulse.js` | `pulse()` ana sayfadaki bağlantı kartı |
 

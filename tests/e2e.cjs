@@ -216,11 +216,12 @@ const step = async (name, fn) => { await fn(); console.log("✓", name); };
     await p.locator(".set-nav .side-link", { hasText: "Görünüm" }).click();
     await p.locator(".choices.four [data-value=aurora]").click();
     const pick = p.getByRole("radiogroup", { name: "Performans modu" }).locator("button"), lite = () => p.evaluate(() => document.documentElement.hasAttribute("data-lite")), moving = () => p.evaluate(() => document.getAnimations().filter(a => /^aurora/.test(a.animationName) && a.playState === "running").length);
+    await pick.nth(0).click(); // otomatik: yüklü makinede kendiliğinden açılmış olabilir
     assert.equal(await lite(), false); assert.equal(await moving(), 2);
     await pick.nth(2).click();
     assert.ok(await p.evaluate(() => document.getAnimations().some(a => a.effect.pseudoElement === "::before" && !a.animationName)), "gösterge kaymalı");
     assert.equal(await lite(), true); assert.equal(await moving(), 0);
-    await pick.nth(1).click(); assert.equal(await lite(), false);
+    await pick.nth(0).click(); assert.equal(await lite(), false);
     await p.locator(".toggle-row", { hasText: "Kare ve bellek sayacı" }).click(); await p.locator(".perf-meter", { hasText: /FPS/ }).waitFor();
     await p.evaluate(() => { document.hasFocus = () => false; dispatchEvent(new Event("blur")); }); await p.waitForTimeout(200); assert.equal(await moving(), 0, "arkadayken durmalı");
     await p.evaluate(() => { delete document.hasFocus; dispatchEvent(new Event("focus")); }); assert.equal(await moving(), 2);
@@ -242,6 +243,22 @@ const step = async (name, fn) => { await fn(); console.log("✓", name); };
     await p.api("PUT", `/servers/${sid}/theme`, { theme: { id: "uzay" } }); await berk.goto(`${URL}/#/s/${sid}/etkinlikler`); const ask = berk.locator(".toast", { hasText: "için tema" }); await ask.waitFor(); const mine = await look(berk); assert.notEqual(mine, "uzay", "sorulmadan uygulanmamalı");
     await ask.locator("button", { hasText: "Kullan" }).click(); await until(berk, "uzay"); await berk.goto(`${URL}/#/`); await until(berk, mine);
     await p.api("PUT", `/servers/${sid}/theme`, { theme: null }); await p.api("PATCH", "/me", { settings: { theme: first } }); await until(p, first);
+  });
+  await step("hazır çizimler: zemin, kanal simgesi, profil resmi", async () => {
+    const p = ayse; await p.api("PATCH", "/me", { settings: { perfMode: "kapali" } }); await p.goto(`${URL}/#/k/${text}`); await p.reload(); await p.waitForSelector(".composer textarea"); // yavaş makinede otomatik mod hareketi durdurmasın
+    assert.equal(await p.evaluate(() => performance.getEntriesByType("resource").some(e => /hazir/.test(e.name))), false, "hazır çizimler ilk açılışta inmemeli");
+    await p.locator(".me-row [aria-label=Ayarlar]").click(); await p.locator(".set-nav .side-link", { hasText: "Görünüm" }).click(); await p.locator("button", { hasText: "Hazır zeminler" }).click();
+    await p.locator('.hz-cell[aria-label="Göl kıyısında kamp"]').click(); await p.locator(".hz-stage .hz-move").waitFor({ state: "attached" }); await p.shot("hazir-zeminler"); await p.locator("button", { hasText: "Bu zemini kullan" }).click();
+    await p.locator('.wall > .hz[data-ton="gece"]').waitFor({ state: "attached" }); await p.locator(".wall-view").waitFor(); await p.keyboard.press("Escape"); await p.locator("dialog").waitFor({ state: "detached" });
+    const moving = () => p.evaluate(() => document.getAnimations().filter(a => a.animationName?.startsWith("hz-") && a.playState === "running").length);
+    assert.equal(await moving(), 3); await p.evaluate(() => { document.hasFocus = () => false; dispatchEvent(new Event("blur")); }); await p.waitForTimeout(200); assert.equal(await moving(), 0, "arkadayken durmalı"); await p.evaluate(() => { delete document.hasFocus; dispatchEvent(new Event("focus")); });
+    await p.api("PATCH", "/me", { settings: { theme: "gun", perfMode: "acik" } }); await p.locator('.wall > .hz[data-ton="gun"]').waitFor({ state: "attached" }); assert.equal(await moving(), 0, "performans modunda durmalı");
+    await p.api("PATCH", "/me", { avatar: "/static/hazir/avatar/kedi.svg", settings: { theme: "klasik", perfMode: "oto", wall: null } }); await p.locator(".wall > .hz").waitFor({ state: "detached" });
+    await berk.goto(`${URL}/#/k/${text}`); await berk.waitForSelector(".composer textarea"); await p.locator(".side-link.active").hover(); await p.locator('.side-link.active [aria-label="Kanal ayarları"]').click();
+    await p.locator("button", { hasText: "Simge seç" }).click(); await p.locator('.hz-cell[aria-label="Oyun"]').click(); await p.locator(".hz-grid").waitFor({ state: "detached" });
+    await p.locator("dialog button", { hasText: "Hazır zeminler" }).click(); await p.locator('.hz-cell[aria-label="Kâğıt kesiği"]').click(); await p.locator("button", { hasText: "Bu zemini kullan" }).click(); await p.locator(".hz-grid").waitFor({ state: "detached" }); await p.locator("dialog .primary", { hasText: "Kaydet" }).click();
+    await berk.locator('.side-link.active img[src$="kanal/oyun.svg"]').waitFor(); await berk.locator(".chat-col > .hz").waitFor({ state: "attached" }); await berk.locator('.msg img[src$="avatar/kedi.svg"]').first().waitFor();
+    await p.api("PUT", `/channels/${text}/background`, { url: null }); await berk.locator(".chat-col > .hz").waitFor({ state: "detached" });
   });
   await step("kaçırdıkların, odakta özel arama, klip izni ve tercihler yenilemede kalır", async () => {
     const mod = (p, file, body) => p.evaluate(`import(document.querySelector("script[type=module]").src.replace("main.js", "") + "${file}").then(m => ${body})`), ids = { ayse: (await ayse.api("GET", "/auth/me")).id, berk: (await berk.api("GET", "/auth/me")).id };

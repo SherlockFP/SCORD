@@ -163,7 +163,8 @@ async def save(last=False):
     global _saved, _total, _saved_at
     mark, total = _marks()
     if mark != _saved or total != _total and (last or time.monotonic() - _saved_at >= QUIET):
-        await asyncio.to_thread(_upload)
+        if not me or me in dict(await asyncio.to_thread(assets, "kilit-")):  # kilidimiz silindiyse yeni sunucu devralmış: eski hâli üstüne yazılmaz
+            await asyncio.to_thread(_upload)
         _saved, _total, _saved_at = mark, total, time.monotonic()
 
 
@@ -242,18 +243,16 @@ async def start(open_app):
 
 async def keeper():
     """Kaydeder ve yeni bir sunucu devralmak isterse çekilir."""
-    global problem, failing, _saved
+    global problem, failing
     from . import hub
     at = -EVERY
     while enabled():
         await asyncio.sleep(POLL)
-        if pgstore.url() and not hub.conns and db.con.total_changes == _saved:
+        if pgstore.url() and not hub.conns and _marks()[0] == _saved:
             continue  # kimse yokken sorulmaz: ücretsiz veritabanı uyusun, aylık süresi bitmesin
         try:
             newer = any(n > me for n, _ in await asyncio.to_thread(assets, "kilit-"))
-            if newer and pgstore.url() and me not in dict(await asyncio.to_thread(assets, "kilit-")):
-                _saved = db.con.total_changes  # yenisi beklemeyip devralmış: eski hâli üstüne yazılmaz
-            elif time.monotonic() - at >= EVERY:
+            if time.monotonic() - at >= EVERY:
                 at = time.monotonic()
                 await save()
                 failing = False

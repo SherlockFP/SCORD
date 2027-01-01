@@ -9,7 +9,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from . import community, db, hub, messages, progress, views, voice
-from .core import (ADMIN, ALL_PERMS, BAN, DEFAULT_PERMS, INVITE, KICK, MANAGE_CHANNELS, MANAGE_ROLES, MANAGE_SERVER, MOD_PERMS, TIMEOUT,
+from .core import (ADMIN, ALL_PERMS, BAN, DEFAULT_PERMS, INVITE, KICK, MANAGE_CHANNELS, MANAGE_ROLES, MANAGE_SERVER, MOD_PERMS, READY, TIMEOUT,
                    Me, asset, audit, can_view, color, fail, id_at, id_time, limit, member, is_site_admin, need, new_id, now, outrank, perms, rank, text)
 from .core import channel as open_channel
 from .social import Before as Num, Id
@@ -183,7 +183,7 @@ class ServerCreate(BaseModel):
 
 @api.post("/servers")
 async def create_server(body: ServerCreate, me: Me):
-    name, icon, sid = text(body.name, 50, "Sunucu adı"), asset(body.icon, me["id"]), new_id()
+    name, icon, sid = text(body.name, 50, "Sunucu adı"), asset(body.icon, me["id"], ready="sunucu"), new_id()
     limit(f"server:{me['id']}", 10, 3600)
     with db.tx():
         db.insert("servers", id=sid, name=name, icon=icon, owner_id=me["id"], invite=new_invite(), welcome="{ad} aramıza katıldı, hoş geldin!")
@@ -230,7 +230,7 @@ async def edit_server(server_id: Id, body: ServerPatch, me: Me):
             new[key] = text(new[key], size, label, key == "name")
     for key in ("icon", "banner"):
         if new.get(key) != s[key] and key in new:  # başka bir yöneticinin yüklediği mevcut görsel aynen kalabilir
-            new[key] = asset(new[key], me["id"])
+            new[key] = asset(new[key], me["id"], ready={"icon": "sunucu", "banner": "kapak"}[key])
     if (cid := new.get("welcome_channel")) and cid != s["welcome_channel"]:
         ch, _ = open_channel(cid, me["id"])
         if ch["server_id"] != server_id or ch["kind"] != "text":
@@ -533,6 +533,7 @@ async def create_channel(server_id: Id, body: ChannelCreate, me: Me):
 
 class ChannelPatch(BaseModel):
     name: str = ""
+    icon: str | None = None  # yalnızca hazır kanal simgeleri (core.READY)
     topic: str = ""
     category: str = ""
     slowmode: int = Field(0, ge=0, le=21600)
@@ -549,6 +550,8 @@ async def edit_channel(channel_id: Id, body: ChannelPatch, me: Me):
     for key, size, label in (("name", 40, "Kanal adı"), ("topic", 300, "Konu"), ("category", 40, "Kategori")):
         if key in new:
             new[key] = text(new[key], size, label, key == "name")
+    if new.get("icon") and new["icon"] not in READY["kanal"]:
+        fail(422, "Bu simge kullanılamaz.")
     roles = {r["id"]: r["is_default"] for r in db.rows("SELECT id, is_default FROM roles WHERE server_id=?", sid)}
     for key in ("view_roles", "send_roles"):
         if key in new:
@@ -570,7 +573,7 @@ async def edit_channel(channel_id: Id, body: ChannelPatch, me: Me):
         db.update("channels", channel_id, **{k: v for k, v in new.items() if k != "expire"})
         if "expire" in new:
             messages.set_expire(channel_id, new["expire"])
-        labels = {"name": "ad", "topic": "konu", "category": "kategori", "slowmode": "yavaş mod", "bitrate": "ses kalitesi",
+        labels = {"name": "ad", "icon": "simge", "topic": "konu", "category": "kategori", "slowmode": "yavaş mod", "bitrate": "ses kalitesi",
                   "view_roles": "görüntüleme izni", "send_roles": "yazma izni", "expire": "mesajların silinme süresi"}
         audit(sid, me["id"], "Kanalı düzenledi", f"{new.get('name', ch['name'])}: {', '.join(labels[k] for k in new)}")
         ch = db.one("SELECT * FROM channels WHERE id=?", channel_id)
