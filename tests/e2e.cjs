@@ -115,6 +115,21 @@ const step = async (name, fn) => { await fn(); console.log("✓", name); };
     await berk.mouse.up(); await ayse.waitForTimeout(300); assert.equal(await ink(ayse), false);
     for (const p of [ayse, berk]) await p.evaluate(async () => (await import(document.querySelector("script[type=module]").src.replace("main.js", "") + "views/voice.js")).leaveVoice());
   });
+  await step("masa: yerler ortak, ses oturulan yönden gelir, fısıltı ötekine gitmez", async () => {
+    const mod = (p, file, run) => p.evaluate(`import(document.querySelector("script[type=module]").src.replace("main.js", "") + ${JSON.stringify(file)}).then(m => ${run})`);
+    const room = await mod(ayse, "store.js", `m.S.servers.get(${sid}).channels.find(c => c.kind === "voice").id`);
+    for (const p of [ayse, berk]) { await p.goto(`${URL}/#/k/${room}`); await mod(p, "views/voice.js", `m.joinVoice(${room})`); await p.locator(".vs-views button", { hasText: "Masa" }).click(); await p.locator(".masa-chair:not(:disabled)").first().waitFor(); }
+    const id = await mod(berk, "store.js", "m.S.me.id"), spot = () => mod(ayse, "voice/engine.js", `m.spotOf(${id})`);
+    assert.ok(Math.abs((await spot()).x) < .01, "karşımdaki önden gelir");
+    await berk.locator('.masa-chair[aria-label^="Boş sandalye"]').first().focus(); await berk.keyboard.press("Enter"); // klavyeyle: Berk kendi sağındaki ilk boş yere geçer
+    await ayse.waitForFunction(`import(document.querySelector("script[type=module]").src.replace("main.js", "") + "voice/engine.js").then(m => Math.abs(m.spotOf(${id}).x) > .1)`);
+    await ayse.waitForTimeout(700); const mid = b => b.x + b.width / 2, side = mid(await ayse.locator(`.tile[data-key="${id}"]`).boundingBox()) - mid(await ayse.locator(".masa-table").boundingBox());
+    assert.equal(Math.sign(side), Math.sign((await spot()).x), "görünen taraf ile duyulan taraf aynı"); await ayse.shot("masa");
+    await mod(berk, "voice/engine.js", `m.leanTo(${await mod(ayse, "store.js", "m.S.me.id")})`); await ayse.locator(".vs-watch", { hasText: "sana fısıldıyor" }).waitFor(); await berk.locator(".vs-notice button", { hasText: "Doğrul" }).click(); await ayse.locator(".vs-watch").waitFor({ state: "detached" });
+    for (const p of [ayse, berk]) { await p.locator(".vs-views button", { hasText: "Kutular" }).click(); await p.locator(".masa").waitFor({ state: "detached" }); }
+    assert.equal(await spot(), null); // kutularda ses doğrudan yoldan çalar
+    for (const p of [ayse, berk]) await mod(p, "views/voice.js", "m.leaveVoice()");
+  });
   await step("müzik botu: dosya herkeste çalar, sohbet komutu durdurur", async () => {
     const n = 8000 * 20, wav = Buffer.alloc(44 + n, 128); wav.write("RIFF", 0); wav.writeUInt32LE(36 + n, 4); wav.write("WAVEfmt ", 8); [[16, 16, 4], [1, 20, 2], [1, 22, 2], [8000, 24, 4], [8000, 28, 4], [1, 32, 2], [8, 34, 2]].forEach(([v, at, size]) => wav.writeUIntLE(v, at, size)); wav.write("data", 36); wav.writeUInt32LE(n, 40);
     const at = (p, file, body) => p.evaluate(`import(document.querySelector("script[type=module]").src.replace("main.js", "") + "${file}").then(m => ${body})`);

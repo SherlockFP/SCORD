@@ -51,6 +51,7 @@ def channel(ch, uid: int | None = None) -> dict:
         d["background"] = {"url": look["url"], "dim": look["dim"]}
     if ch["kind"] == "voice":
         d["expire"] = db.val("SELECT minutes FROM ephemeral WHERE channel_id=?", ch["id"]) or 0
+        d["scene"] = db.val("SELECT scene FROM table_scenes WHERE channel_id=?", ch["id"])
     if ch["server_id"] is None:
         d["members"] = [user(r) for r in db.rows(
             "SELECT u.* FROM channel_members m JOIN users u ON u.id=m.user_id WHERE m.channel_id=?", ch["id"])]

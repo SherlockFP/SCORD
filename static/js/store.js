@@ -93,6 +93,7 @@ export const DEFAULTS = {
   emoticons: true, autoImages: false, translateOk: false, translateRead: "tr", translateTo: "en", voiceKeys: false, friendRequests: "everyone", // sonuncuyu sunucu da okur
   screenSize: "1080p", screenMode: "oto", screenKbps: 0, screenAudio: true, screenQuick: false, screenDevice: "", camSize: "720p", camFps: 30, camQuick: false, // 0 kbps = otomatik; "Quick" pencereyi atlar
   voiceFilter: "yok", selfPreview: true,
+  voiceView: "kutular", spatial: "hafif", tableScene: "", // kutular | masa; 3B ses: kapali | hafif | tam (yalnızca masada); "" odanın sahnesi
   leveling: false, replay: false, replayRate: 1, clipAllow: true, micChecked: false, miniCompact: false, localMuted: {}, hiddenCams: {}, // replay: "Ne dedi?"; localMuted, hiddenCams: {kişi: true}, yalnızca bende
   boardVolume: 100, soundLevels: {}, hotkeys: {}, // soundLevels: {ses: 0-100}; hotkeys: {eylem: "Ctrl+Shift+M"}, bkz. hotkeys.js
   // Görünüm (bkz. look.js). theme: tema kimliği ya da "ozel-<id>"; themes: {id: {name, c: 42 hane}}; wall: {url, dim, blur, all} | null
