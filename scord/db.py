@@ -237,6 +237,21 @@ CREATE TABLE IF NOT EXISTS word_plays(
   user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, day TEXT NOT NULL, guesses TEXT NOT NULL,
   state TEXT NOT NULL DEFAULT 'playing', PRIMARY KEY(user_id, day)) WITHOUT ROWID;
 
+-- Günlük görevler, yıldız ve koleksiyon (quests.py, cosmetics.py). day = progress.today().
+CREATE TABLE IF NOT EXISTS quests(
+  user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, day INTEGER NOT NULL, id TEXT NOT NULL, slot INTEGER NOT NULL,
+  done_at INTEGER, PRIMARY KEY(user_id, day, id)) WITHOUT ROWID;
+-- Başka tabloda zamanı durmayan olayların günlük sayısı; ses türleri saniyedir.
+CREATE TABLE IF NOT EXISTS day_counts(
+  user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, day INTEGER NOT NULL, key TEXT NOT NULL, n INTEGER NOT NULL,
+  PRIMARY KEY(user_id, day, key)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS stars(user_id INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE, earned INTEGER NOT NULL DEFAULT 0, spent INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS cosmetics(
+  user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(user_id, id)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS cosmetics_worn(user_id INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE, look TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS reactions_user ON reactions(user_id, at);
+CREATE INDEX IF NOT EXISTS messages_games ON messages(id) WHERE kind = 'game';
+
 -- Eski rooms.json kimlikleri: aynı ad+parola ile kayıt olan kişi verisini geri alır.
 CREATE TABLE IF NOT EXISTS legacy_members(legacy_id TEXT NOT NULL, server_id INTEGER NOT NULL REFERENCES servers ON DELETE CASCADE,
   role_id INTEGER, owner INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(legacy_id, server_id));

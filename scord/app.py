@@ -9,8 +9,10 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
-from . import (assets, auth, automod, catchup, cloud, community, daily, db, dms, drafts, focus, gallery, games, legacy, looks, media, messages, moderation, music, p2p, party, progress, role_panels, saved, scheduled, server_backup, servers, social, sounds, storage, voice, ws)
+from . import (assets, auth, automod, catchup, cloud, community, cosmetics, daily, db, dms, drafts, focus, gallery, games, legacy, looks, media, messages, moderation, music, p2p, party, progress, quests, recap, role_panels, saved, scheduled, server_backup, servers, social, sounds, storage, voice, ws)
+from . import albums, ambience, availability, capsules, decide
 from . import admin  # servers, automod yüklendikten sonra içe aktarılabilir (döngü)
+from . import cup, curcuna, referee  # curcuna: party.py içine kendini yazar
 from .core import same_origin
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
@@ -24,7 +26,8 @@ async def lifespan(_):
         db.connect()
         legacy.import_rooms()
         party.recover()
-        tasks.extend(asyncio.create_task(job()) for job in (community.ticker, scheduled.ticker, storage.sweeper, cloud.keeper))
+        referee.recover()
+        tasks.extend(asyncio.create_task(job()) for job in (community.ticker, scheduled.ticker, capsules.ticker, storage.sweeper, cloud.keeper, referee.ticker, quests.ticker))
     starting = asyncio.create_task(cloud.start(open_app))
     if not cloud.enabled():
         await starting
@@ -75,6 +78,8 @@ async def guard(request: Request, call_next):
     if request.method not in ("GET", "HEAD") and not same_origin(request.headers):
         return JSONResponse({"detail": "Kaynak uyuşmuyor."}, 403)
     r = await call_next(request)
+    if request.method not in ("GET", "HEAD") and r.status_code < 400:
+        quests.after(request)
     r.headers["X-Content-Type-Options"] = "nosniff"
     r.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     r.headers.setdefault("Content-Security-Policy", CSP)
@@ -104,7 +109,7 @@ async def not_text(_, exc):  # tek kalmış UTF-16 yarısı (\ud800) ne kaydedil
     return JSONResponse({"detail": "Metinde geçersiz bir karakter var."}, 422)
 
 
-for module in (auth, servers, messages, moderation, admin, server_backup, dms, social, community, automod, progress, role_panels, games, party, daily, media, music, voice, ws, saved, scheduled, gallery, storage, looks, catchup, drafts, focus, sounds):
+for module in (auth, servers, messages, moderation, admin, server_backup, dms, social, community, automod, progress, role_panels, games, party, daily, media, music, voice, ws, saved, scheduled, gallery, storage, looks, catchup, drafts, focus, sounds, albums, availability, capsules, decide, cosmetics, quests, recap, cup):
     app.include_router(module.api)
 
 
