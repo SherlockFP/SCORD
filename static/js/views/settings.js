@@ -14,6 +14,7 @@ import { LOOK, allThemes, applyPrefs, focusMode, setFocusMode, tryTheme } from "
 import { useTheme } from "./theme-studio.js";
 import { themePicker } from "./theme-picker.js";
 import { uploadImage } from "./server-modals.js";
+import { discordLine } from "./discord-hesap.js";
 import { levelValue, levels, pickLevel } from "./notify-level.js";
 import { threshold } from "../voice/tune.js";
 import { FILTERS } from "../voice/effects.js";
@@ -124,7 +125,7 @@ function hesap(el) {
     h("div.quota", { role: "meter", "aria-label": "Dosya alanı", "aria-valuemin": 0, "aria-valuemax": quota, "aria-valuenow": used, class: used > quota * .9 ? "full" : "" }, used > 0 && h("i", { style: { "--p": Math.min(1, used / quota) } })))).catch(e => fill(space, h("p.muted", null, e.message)));
   add(el, h("section.set-card", null, who, h("hr"),
     line("Kullanıcı adı", "Arkadaşların seni bununla ekler. Değiştirilemez.", button(S.me.username, () => copy(S.me.username, "Kullanıcı adın kopyalandı").catch(oops), { icon: "copy", class: "secret" })),
-    line("Parola", first ? "Discord girişinden sonraki 5 dakika içinde ayrı bir SCORD parolası oluşturabilirsin." : "Değiştirince diğer cihazlardaki oturumların kapanır.", open), form),
+    line("Parola", first ? "Discord girişinden sonraki 5 dakika içinde ayrı bir SCORD parolası oluşturabilirsin." : "Değiştirince diğer cihazlardaki oturumların kapanır.", open), form, discordLine(line)),
     card("Dosya alanı", "Gönderdiğin fotoğraf, video ve dosyalar burada yer kaplar. Mesajı silince dosyası da silinir.", space),
     card("Açık oturumlar", "Tanımadığın bir cihaz görürsen hepsini kapat ve parolanı değiştir.", list, others),
     h("section.set-card", null, line("Çıkış yap", "Bu cihazdaki oturumun kapanır.", button("Çıkış yap", busy(async () => (await import("../main.js")).logout()), { icon: "log-out" })),

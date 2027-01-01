@@ -121,6 +121,8 @@ Yer bilgisi `{channel_id, server_id, where, peer}`: `where` kişinin gözünden 
 - `GET /servers/{id}/events` · `POST /servers/{id}/events {title,description,location,cover?,starts_at}` (MANAGE_EVENTS) · `PATCH|DELETE /events/{id}` · `PUT|DELETE /events/{id}/rsvp`
 - `GET /me/events` → bütün sunuculardan son 3 saatte başlayan ve 7 gün içindeki etkinlikler (en çok 30)
 - `GET /servers/{id}/leaderboard` → `[{user,xp,level,rank}]` ilk 50 + kendin. Seviye: `floor(sqrt(xp/50))`; dakikada en çok bir mesaj 15–25 XP.
+- `GET /auth/discord/account` → `{enabled, linked}`; `POST /auth/discord/link {password}` → `{url}` (Discord onay sayfası; state çerezi isteği yapan oturuma bağlıdır, tek kullanımlıktır), `POST /auth/discord/unlink {password}` (yalnızca SCORD parolası olan hesapta). Dönüş `/?discord=linked|taken|have|error|new` adresine gelir; `new` ilk giriştir.
+- `POST /auth/discord/avatar` → `{url}` ilk girişten sonra 10 dakika içinde, bir kez: Discord resmini (en çok 1 MB, yalnızca `cdn.discordapp.com`) kişinin yüklemesi olarak saklar; kullanmak için `PATCH /me {avatar}`.
 - `GET /discord/{kod}` → `{name,description,icon:data-url|null,members,online}` Discord davetinin tanıtımı
 - `GET /gifs?q=` → `[{url,preview,title}]`; `GET /config` → `{ice:[RTCIceServer], turn:bool, gifs:bool, max_upload:bayt}`
 

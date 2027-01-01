@@ -1,6 +1,8 @@
 import asyncio
 import logging
+import re
 from contextlib import asynccontextmanager
+from html import escape
 from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Request
@@ -13,7 +15,7 @@ from . import (assets, discord, auth, automod, bots, catchup, cloud, community, 
 from . import albums, ambience, availability, capsules, decide
 from . import admin  # servers, automod yüklendikten sonra içe aktarılabilir (döngü)
 from . import cup, curcuna, referee  # curcuna: party.py içine kendini yazar
-from .core import same_origin
+from .core import COOKIE, same_origin
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
 
@@ -89,7 +91,7 @@ async def guard(request: Request, call_next):
     # eski sürümü isteyen açık sekme güncel dosyayı alır ama saklamaz
     if (path.startswith("/static/fonts/") or path.startswith("/v/") and path.split("/")[2] == assets.page()[0]) and r.status_code < 400:
         r.headers["Cache-Control"] = assets.FOREVER
-    elif path == "/static/logo.svg" or path.startswith("/static/hazir/"):
+    elif path == "/static/logo.svg" or path.startswith("/static/hazir/") or path.startswith("/static/") and path.endswith((".webp", ".png", ".jpg")):
         r.headers["Cache-Control"] = "public, max-age=86400"
     elif "Cache-Control" not in r.headers and not path.startswith(("/uploads/", "/bots/")):
         r.headers["Cache-Control"] = "no-cache"  # ETag ile doğrulanır, sürüm numarası gerekmez
@@ -143,5 +145,12 @@ async def friend_link(username: str):
 
 
 @app.api_route("/", methods=["GET", "HEAD"])
-async def index():
-    return HTMLResponse(assets.page()[1])
+async def index(request: Request):
+    host = request.headers.get("host", "")
+    site = f"{request.headers.get('x-forwarded-proto', request.url.scheme).split(',')[0]}://{host}" if re.fullmatch(r"[\w.\-\[\]:]{1,255}", host) else ""
+    html = assets.page()[1].replace("__SITE__", escape(site))  # paylaşım kartı tam adres ister
+    if COOKIE not in request.cookies:  # giriş ekranı gelecek: tablo, betikler çalışırken inmeye başlar
+        html = html.replace("</head>", """  <link rel="preload" as="image" href="/static/gece.webp" media="(min-width: 601px)">
+  <link rel="preload" as="image" href="/static/gece-dik.webp" media="(max-width: 600px)">
+</head>""", 1)
+    return HTMLResponse(html)
