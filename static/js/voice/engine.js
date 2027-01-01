@@ -5,11 +5,13 @@ import { ac, keepAwake } from "./ctx.js";
 import { close as closeMic, configure, devicesChanged, mic, open as openMic, prepare } from "./mic.js";
 import { Peer } from "./peer.js";
 import { Player, rerouteAll, resumeAll } from "./player.js";
-import { SIZES, baseBuffer, codecOrder, downscale, levelGain, packetTime, targetBitrate, videoBitrate } from "./tune.js";
+import { hear } from "./seats.js";
+import { CAPTURE_MAX, SIZES, baseBuffer, codecOrder, downscale, levelGain, packetTime, realFps, stuckAt60, targetBitrate, videoBitrate } from "./tune.js";
 
 /** replay: "Ne dedi?" açık; clip: yayınından klip tamponu tuttuğum kişi; noclip: yayınımdan klip alınamaz.
+ * seat: masadaki sandalyem; lean: fısıldadığım kişi, sesim yalnızca ona gider.
  * status: idle | connecting | connected | reconnecting. media: kişi → {cam, screen} akışları; local: kendi görüntülerimiz. */
-export const V = { channelId: null, muted: false, deaf: false, video: false, screen: false, replay: false, clip: null, noclip: false, stats: { peers: {} },
+export const V = { channelId: null, muted: false, deaf: false, video: false, screen: false, replay: false, clip: null, noclip: false, seat: null, lean: null, stats: { peers: {} },
   status: "idle", since: 0, ptt: false, blocked: false, media: new Map(), local: {}, speaking: new Set() };
 
 const peers = new Map(), players = new Map(), local = {}, missing = new Map();
@@ -23,6 +25,7 @@ const host = {
   local, watching: false,
   joined: () => joined,
   plan: () => ({ bitrate: targetBitrate(pref("quality"), channel(V.channelId)?.bitrate, peers.size), peers: peers.size, viewers: [...peers.values()].filter(p => p.watched !== false).length, video: shots, ptime: packetTime(pref("latency")), dtx: pref("quality") !== "muzik" && !local.saud }), // müzikte ve yayın sesinde kısık bölümler kırpılmasın
+  hears: id => V.lean === null || V.lean === id,
   watched: () => replan(),
   media: applyMedia,
   state: refreshStatus,
@@ -88,11 +91,33 @@ export const volumeOf = (id, role = "mic") => pref("userVolumes")[role === "saud
 export function applyVolume(id) {
   const out = pref("outputVolume") / 100, silent = S.voice.get(V.channelId)?.find(s => s.user.id === id)?.force_muted, voice = players.get(id + "mic");
   if (voice) {
-    const gain = volumeOf(id) / 100 * out * lift(id, voice), muted = V.deaf || !!silent || !!pref("localMuted")[id];
-    voice.volume(gain * hushed, muted, pref("leveling")); voice.heard = muted ? 0 : gain; emit("voice:heard", id);
+    const spot = spotOf(id), gain = volumeOf(id) / 100 * out * lift(id, voice) * closeness(id) * (spot?.gain ?? 1), muted = V.deaf || !!silent || !!pref("localMuted")[id];
+    voice.volume(gain * hushed, muted, pref("leveling"), spot); voice.heard = muted ? 0 : gain; emit("voice:heard", id);
   }
   players.get(id + "saud")?.volume(volumeOf(id, "saud") / 100 * out * hushed, V.deaf);
 }
+// ── Masa ── yönler seats.js, görünüm table.js içindedir
+const stateOf = id => S.voice.get(V.channelId)?.find(s => s.user.id === id);
+/** Kişinin sesi nereden gelsin; Kutular görünümünde ve 3B ses kapalıyken null: o zaman ses eskisi gibi doğrudan çalar. */
+export function spotOf(id) { const seat = stateOf(id)?.seat; return pref("voiceView") !== "masa" || V.seat === null || seat === undefined ? null : hear(V.seat, seat, pref("spatial")); }
+/** Fısıldaşanlar birbirini yakından, fısıldayan ötekileri uzaktan duyar. */
+const closeness = id => V.lean === id || stateOf(id)?.lean === S.me.id ? 1.5 : V.lean !== null ? .4 : 1;
+export const sit = seat => send("voice_state", { seat });
+/** Fısıltı: mikrofon izi ötekilerin bağlantısından gerçekten çekilir, sesleri kısılmaz, hiç gönderilmez. id null: herkese dön. */
+export async function leanTo(id) {
+  if (id !== null && !peers.has(id)) throw new Error("Bu kişiyle bağlantı henüz kurulmadı.");
+  V.lean = id;
+  for (const p of peers.values()) p.sync();
+  await Promise.all([...peers.values()].map(p => p.swap));
+  if (V.lean !== id) return; // bu sırada vazgeçildi
+  const leak = id !== null && [...peers.values()].some(p => p.id !== id && p.senders.mic?.track);
+  if (leak) { setAudio({ muted: true }); V.lean = null; } // söz verip tutamamaktansa sus
+  send("voice_state", { lean: V.lean }); for (const k of peers.keys()) applyVolume(k); changed();
+  if (leak) throw new Error("Fısıltı açılamadı, sesin yanlışlıkla herkese gitmesin diye mikrofonun kapatıldı.");
+}
+/** Fısıldadığım kişi gitti ya da başka odaya taşındım: yarım kalan söz odaya dökülmesin diye mikrofon kapanır. */
+function leanLost() { setAudio({ muted: true }); leanTo(null); emit("voice:lean-lost"); }
+
 /** "Ne dedi?" tekrarı çalarken canlı sesler kısılır ki tekrar anlaşılsın. */
 let hushed = 1;
 export function hushVoices(k) { hushed = k; for (const id of peers.keys()) applyVolume(id); }
@@ -135,7 +160,7 @@ function stop() {
   closeMic(); clearInterval(ticker); clearInterval(meter); ticker = meter = null;
   joined = false; lastPlan = "";
   setSpeaking(S.me.id, false);
-  Object.assign(V, { channelId: null, status: "idle", video: false, screen: false, ptt: false, clip: null, stats: { peers: {} }, local: {}, blocked: false });
+  Object.assign(V, { channelId: null, status: "idle", video: false, screen: false, ptt: false, clip: null, seat: null, lean: null, stats: { peers: {} }, local: {}, blocked: false });
   keepAwake(false); changed();
 }
 
@@ -153,11 +178,14 @@ on("voice_joined", d => {
   V.noclip = !pref("clipAllow"); V.replay = mayReplay() && pref("replay");
   if (V.video || V.screen || V.noclip || V.replay || V.clip !== null) send("voice_state", { video: V.video, screen: V.screen, noclip: V.noclip, replay: V.replay });
   if (V.clip === S.me.id || d.peers.includes(V.clip)) send("voice_state", { clip: V.clip });
+  if (V.lean !== null) send("voice_state", { lean: V.lean });
   emit("voice:replay"); refreshStatus();
 });
 on("voice", d => {
   if (d.channel_id !== V.channelId || !joined) return;
   const here = new Set(others().map(s => s.user.id));
+  V.seat = myState()?.seat ?? V.seat;
+  if (V.lean !== null && !here.has(V.lean)) leanLost();
   for (const p of peers.values()) { if (here.has(p.id)) p.gone = 0; else p.gone ||= Date.now(); }
   here.forEach(applyVolume);
   transmit(); refreshStatus();
@@ -176,10 +204,10 @@ on("rtc", d => {
   }
   p.receive(d.data);
 });
-on("ready", () => { if (V.channelId) { joined = false; send("voice_join", { channel_id: V.channelId, muted: V.muted, deaf: V.deaf, session }); refreshStatus(); } });
+on("ready", () => { if (V.channelId) { joined = false; send("voice_join", { channel_id: V.channelId, muted: V.muted, deaf: V.deaf, session, seat: V.seat }); refreshStatus(); } });
 on("offline", () => { joined = false; refreshStatus(); });
 on("voice_kicked", d => {
-  if (d.reason === "moved" && V.channelId) { stop(); join(d.channel_id).catch(e => emit("error", e)); }
+  if (d.reason === "moved" && V.channelId) { if (V.lean !== null) leanLost(); stop(); join(d.channel_id).catch(e => emit("error", e)); }
   else if (d.channel_id === V.channelId) stop();
 });
 on("error", d => { if (d.for === "voice_join" && !joined) leave(); }); // reddedilen geçişte sunucu bizi eski kanalda tutar: oradan da çık
@@ -198,6 +226,14 @@ async function tick() {
   const list = [...peers.values()].filter(p => p.stats), live = list.filter(p => p.connected), avg = k => live.length ? live.reduce((n, p) => n + p.stats[k], 0) / live.length : 0;
   V.stats = { capture: captured(now), peers: Object.fromEntries(list.map(p => [p.id, p.stats])), rtt: live.length ? Math.round(avg("rtt")) : null, jitter: Math.round(avg("jitter")), loss: avg("loss"),
     bitrate: live.reduce((n, p) => n + p.stats.bitrate, 0), sent: live.reduce((n, p) => n + p.stats.sent, 0), relay: live.some(p => p.stats.relay) };
+  const shot = shots.screen;
+  if (shot) {
+    const got = V.stats.capture.screen?.fps ?? Math.max(0, ...list.map(p => p.stats.video?.out.screen?.source || 0)), real = realFps(shot.speed, got, shot.fps);
+    if (real !== shot.real) { shot.real = real; tuneVideo("screen"); }
+  }
+  if (shot?.codecs && shot.real > 60 && (shot.tried || 0) < 3 && stuckAt60(shot, list.map(p => p.stats?.video?.out.screen).filter(v => v?.kbps).sort((a, b) => b.fps - a.fps)[0])) {
+    shot.tried = (shot.tried || 0) + 1; shot.codecs = [...shot.codecs.slice(1), shot.codecs[0]]; peers.forEach(p => p.applySenders());
+  }
   emit("voice:stats", V.stats);
 }
 /** Bizden yakalanan gerçek boyut ve kare hızı: seçim değil, tarayıcı ile ekranın verdiği. fps null: tarayıcı saymıyor. */
@@ -266,7 +302,7 @@ export function setClip(id) { V.clip = id; send("voice_state", { clip: id }); te
 export function setPtt(down) { if (V.ptt !== down) { V.ptt = down; transmit(); emit("voice:ptt", down); } }
 
 on("prefs", key => {
-  if (["userVolumes", "outputVolume", "localMuted", "leveling"].includes(key)) for (const id of peers.keys()) applyVolume(id);
+  if (["userVolumes", "outputVolume", "localMuted", "leveling", "voiceView", "spatial"].includes(key)) for (const id of peers.keys()) applyVolume(id);
   if (key === "speakerId") rerouteAll();
   if (!V.channelId) return;
   if (key === "replay") setReplay(pref("replay"));
@@ -317,19 +353,20 @@ async function hardware(w, h, framerate, bitrate) {
 /** Yakalanan görüntüye göre bit hızı, kare sınırı, küçültme ve kodeği belirler, bağlantılara uygular. */
 async function tuneVideo(role) {
   const { track } = local[role] || {}; if (!track) return;
-  const { width = 1280, height = 720 } = track.getSettings(), screen = role === "screen", size = pref(`${role}Size`), fps = pref(`${role}Fps`), smooth = screen ? smoothScreen() : true;
+  const { width = 1280, height = 720 } = track.getSettings(), screen = role === "screen", size = pref(`${role}Size`), want = pref(`${role}Fps`), fps = screen ? shots.screen?.real ?? Math.min(60, want) : want, smooth = screen ? smoothScreen() : true;
   const scale = downscale(width, height, size), kbps = screen && pref("screenKbps"), [w, h] = [Math.round(width / scale), Math.round(height / scale)], bitrate = kbps ? kbps * 1000 : videoBitrate(w, h, fps, !screen);
   track.contentHint = smooth ? "motion" : "detail";
-  shots[role] = { bitrate, manual: !!kbps, fps, scale, smooth, codecs: shots[role]?.codecs };
+  shots[role] = { bitrate, manual: !!kbps, fps: want, scale, smooth, balanced: screen && pref("screenMode") === "oto" && smooth, codecs: shots[role]?.codecs, real: fps, speed: shots[role]?.speed || {} };
   peers.forEach(p => p.applySenders());
   if (!screen && h <= 720 && fps <= 30) { if (shots.cam.codecs) { shots.cam.codecs = null; peers.forEach(p => p.applySenders()); } return; } // sıradan kamerada tarayıcının varsayılanı en uyumlusu
-  const mine = shots[role], codecs = codecOrder(smooth, await hardware(w, h, fps, bitrate));
+  const mine = shots[role], codecs = codecOrder(smooth, await hardware(w, h, Math.min(fps, CAPTURE_MAX), bitrate), fps);
   if (shots[role] !== mine) return; // bu sırada ayar yine değişti
   mine.codecs = codecs; peers.forEach(p => p.applySenders());
 }
 /** Süren yayını ya da kamerayı yeniden başlatmadan yeni ayara geçirir. */
 async function reshape(role, key) {
   const { track } = local[role] || {}; if (!track) return;
+  if (/Fps/.test(key) && shots[role]) { delete shots[role].real; shots[role].speed = {}; }
   if (/Size|Fps/.test(key)) await track.applyConstraints(shape(role)).catch(e => { if (role === "cam") return startCamera(); console.warn("Yakalama ayarı uygulanamadı:", e.message); }); // tarayıcı uygulayamazsa sınırı kodlayıcı koyar
   return tuneVideo(role);
 }
@@ -355,9 +392,9 @@ export async function startCamera(facingMode) {
 }
 export function stopCamera() { stopCapture("cam"); publish(); }
 export async function startScreen() {
-  const room = V.channelId;
-  const stream = await navigator.mediaDevices.getDisplayMedia({
-    video: { ...shape("screen"), cursor: "always" },
+  const room = V.channelId, device = pref("screenDevice"), fast = !device && pref("screenFps") > 60;
+  const stream = device ? await navigator.mediaDevices.getUserMedia({ video: { ...shape("screen"), deviceId: { exact: device } } }) : await navigator.mediaDevices.getDisplayMedia({
+    video: { ...shape("screen"), ...(fast && { frameRate: { ideal: Math.min(pref("screenFps"), CAPTURE_MAX) - 1 } }), cursor: "always" },
     audio: pref("screenAudio") && { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2, restrictOwnAudio: true }, // kendi sekmemizin sesi yankı yapmasın
     systemAudio: pref("screenAudio") ? "include" : "exclude", selfBrowserSurface: "exclude", surfaceSwitching: "include",
   });
@@ -367,6 +404,7 @@ export async function startScreen() {
   track.onended = stopScreen;
   local.screen = { track, stream };
   takeSound(); tuneVideo("screen"); publish();
+  if (fast) { await track.applyConstraints({ ...shape("screen"), resizeMode: { ideal: "crop-and-scale" } }).catch(() => {}); tuneVideo("screen"); } // bazı Windows 11 sürümlerinde yakalama 60'ta açılır; başladıktan sonra değişen istek hızı yeniden kurdurur
 }
 on("voice_stop", d => { if (d.channel_id === V.channelId) d.what === "screen" ? stopScreen() : stopCamera(); }); // yetkili biri durdurdu
 export function stopScreen() { stopCapture("screen"); publish(); }

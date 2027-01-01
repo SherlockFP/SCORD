@@ -115,6 +115,21 @@ const step = async (name, fn) => { await fn(); console.log("✓", name); };
     await berk.mouse.up(); await ayse.waitForTimeout(300); assert.equal(await ink(ayse), false);
     for (const p of [ayse, berk]) await p.evaluate(async () => (await import(document.querySelector("script[type=module]").src.replace("main.js", "") + "views/voice.js")).leaveVoice());
   });
+  await step("masa: yerler ortak, ses oturulan yönden gelir, fısıltı ötekine gitmez", async () => {
+    const mod = (p, file, run) => p.evaluate(`import(document.querySelector("script[type=module]").src.replace("main.js", "") + ${JSON.stringify(file)}).then(m => ${run})`);
+    const room = await mod(ayse, "store.js", `m.S.servers.get(${sid}).channels.find(c => c.kind === "voice").id`);
+    for (const p of [ayse, berk]) { await p.goto(`${URL}/#/k/${room}`); await mod(p, "views/voice.js", `m.joinVoice(${room})`); await p.locator(".vs-views button", { hasText: "Masa" }).click(); await p.locator(".masa-chair:not(:disabled)").first().waitFor(); }
+    const id = await mod(berk, "store.js", "m.S.me.id"), spot = () => mod(ayse, "voice/engine.js", `m.spotOf(${id})`);
+    assert.ok(Math.abs((await spot()).x) < .01, "karşımdaki önden gelir");
+    await berk.locator('.masa-chair[aria-label^="Boş sandalye"]').first().focus(); await berk.keyboard.press("Enter"); // klavyeyle: Berk kendi sağındaki ilk boş yere geçer
+    await ayse.waitForFunction(`import(document.querySelector("script[type=module]").src.replace("main.js", "") + "voice/engine.js").then(m => Math.abs(m.spotOf(${id}).x) > .1)`);
+    await ayse.waitForTimeout(700); const mid = b => b.x + b.width / 2, side = mid(await ayse.locator(`.tile[data-key="${id}"]`).boundingBox()) - mid(await ayse.locator(".masa-table").boundingBox());
+    assert.equal(Math.sign(side), Math.sign((await spot()).x), "görünen taraf ile duyulan taraf aynı"); await ayse.shot("masa");
+    await mod(berk, "voice/engine.js", `m.leanTo(${await mod(ayse, "store.js", "m.S.me.id")})`); await ayse.locator(".vs-watch", { hasText: "sana fısıldıyor" }).waitFor(); await berk.locator(".vs-notice button", { hasText: "Doğrul" }).click(); await ayse.locator(".vs-watch").waitFor({ state: "detached" });
+    for (const p of [ayse, berk]) { await p.locator(".vs-views button", { hasText: "Kutular" }).click(); await p.locator(".masa").waitFor({ state: "detached" }); }
+    assert.equal(await spot(), null); // kutularda ses doğrudan yoldan çalar
+    for (const p of [ayse, berk]) await mod(p, "views/voice.js", "m.leaveVoice()");
+  });
   await step("müzik botu: dosya herkeste çalar, sohbet komutu durdurur", async () => {
     const n = 8000 * 20, wav = Buffer.alloc(44 + n, 128); wav.write("RIFF", 0); wav.writeUInt32LE(36 + n, 4); wav.write("WAVEfmt ", 8); [[16, 16, 4], [1, 20, 2], [1, 22, 2], [8000, 24, 4], [8000, 28, 4], [1, 32, 2], [8, 34, 2]].forEach(([v, at, size]) => wav.writeUIntLE(v, at, size)); wav.write("data", 36); wav.writeUInt32LE(n, 40);
     const at = (p, file, body) => p.evaluate(`import(document.querySelector("script[type=module]").src.replace("main.js", "") + "${file}").then(m => ${body})`);
@@ -141,13 +156,18 @@ const step = async (name, fn) => { await fn(); console.log("✓", name); };
     await ayse.locator(".tile.t-screen .tile-meta", { hasText: "1280×720" }).waitFor(); await ayse.shot("yayin");
     // Klip: yayıncı görür, son saniyeler sohbete gider
     await ayse.bringToFront(); await ayse.locator('.tile.t-screen .icon-btn[aria-label="Klip"]').click(); await ayse.locator(".clip-pop .switch").click(); await berk.locator(".vs-watch", { hasText: "Klip alabilir: Ayşe" }).waitFor();
-    await ayse.waitForTimeout(3500); await ayse.keyboard.press("Alt+c"); await ayse.waitForFunction(() => document.querySelector(".clip-view video")?.videoWidth > 0); await ayse.shot("klip");
+    for (let i = 0; i < 8 && !(await ayse.locator(".clip-view").count()); i++) { await ayse.waitForTimeout(3500); await ayse.keyboard.press("Alt+c"); await ayse.waitForTimeout(500); } /* yüklü makinede tampon geç dolar */ await ayse.waitForFunction(() => document.querySelector(".clip-view video")?.videoWidth > 0); await ayse.shot("klip");
     await ayse.locator("dialog button", { hasText: "Sohbete gönder" }).click(); await ayse.locator(".toast", { hasText: "gönderildi" }).waitFor();
     await berk.bringToFront(); await berk.locator('.vc-more[aria-label="Yayın ayarları"]').click(); await berk.locator('.share-pop [data-value="360p"]').click(); await berk.keyboard.press("Escape");
     await ayse.bringToFront(); await until(v => v.w === 640); // yayın kesilmeden küçüldü (sahte ekran 640×480 verebilir)
     await berk.bringToFront(); await berk.goto(`${URL}/#/k/${text}`); await berk.locator(".self-view:visible").waitFor(); await berk.locator(".self-open").click(); await berk.locator(".self-view").waitFor({ state: "hidden" });
     await ayse.bringToFront(); await ayse.locator(".tile.t-screen").click({ button: "right" }); await ayse.locator(".menu button", { hasText: "Yayınını durdur" }).click();
     await berk.locator(".toast", { hasText: "tarafından durduruldu" }).waitFor(); await ayse.locator(".tile.t-screen").waitFor({ state: "detached" });
+    // OBS gibi kamera olarak görünen kaynaktan yayın
+    await berk.bringToFront(); await berk.goto(`${URL}/#/k/${room}`); await berk.locator('.vc[aria-label="Ekranını paylaş"]').click(); await dlg.locator('[data-value="obs"]').click();
+    const src = dlg.locator(".share-source select"); await src.selectOption({ index: 1 }); await berk.shot("yayin-obs"); await dlg.locator("footer .primary").click();
+    await ayse.bringToFront(); await until(v => v.w > 0); await ayse.locator(".tile.t-screen").waitFor();
+    await berk.bringToFront(); await voice(berk, "m => m.toggleScreen()"); await ayse.locator(".tile.t-screen").waitFor({ state: "detached" });
     await voice(berk, "m => m.leaveVoice()");
     await ayse.locator(".vs-info", { hasText: "Tek başınasın" }).waitFor(); assert.doesNotMatch(await ayse.locator(".vs-info").textContent() + await ayse.locator(".vd-status").textContent(), / ms/);
     await ayse.locator(".vd-status").click(); await ayse.locator(".ping-list", { hasText: "ms (mesajlar için)" }).waitFor(); await ayse.keyboard.press("Escape");

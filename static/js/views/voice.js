@@ -48,6 +48,7 @@ export function toggleDeaf() {
 }
 const captureError = (e, what) => {
   if (e.name === "NotAllowedError") { if (what === "Kamera") toast("Kamera izni kapalı. Adres çubuğundaki site izinlerinden açabilirsin.", { kind: "error" }); return; } // ekran seçiminden vazgeçmek hata değildir
+  if (e.name === "OverconstrainedError") return toast("Seçtiğin yayın kaynağı açık değil. OBS'te Sanal Kamerayı başlat ya da kaynağı değiştir.", { kind: "error" });
   toast(e.name === "NotFoundError" ? `${what} bulunamadı.` : `${what} başlatılamadı. Başka bir uygulama kullanıyor olabilir.`, { kind: "error" });
 };
 const mayStream = () => {
@@ -155,7 +156,8 @@ on("voice_muted", d => { // yönetici kararı: kendi düğmesiyle açılmaz, ned
 });
 on("voice:mic", state => { if (state !== shownMic && MIC_TEXT[state]) toast(MIC_TEXT[state], { kind: "error", ms: 8000 }); if (state !== "pending") shownMic = state; });
 on("voice_stop", d => toast(d.what === "screen" ? `Yayının ${d.by.name} tarafından durduruldu.` : `Kameran ${d.by.name} tarafından kapatıldı.`));
-on("sound", d => { if (d.channel_id === V.channelId && !V.deaf) playSound(d.sound, d.url).catch(oops); });
+on("sound", d => { if (d.channel_id === V.channelId && !V.deaf) playSound(d.sound, d.url, engine.spotOf(d.user_id)).catch(oops); });
+on("voice:lean-lost", () => toast("Fısıldadığın kişi artık yanında değil. Sözün herkese gitmesin diye mikrofonun kapatıldı.", { ms: 9000, action: { label: "Mikrofonu aç", run: () => V.muted && toggleMute() } }));
 // Kapalı mikrofona konuşan kişiye bir kez haber ver
 on("voice:mic-voice", voice => {
   clearTimeout(talk);

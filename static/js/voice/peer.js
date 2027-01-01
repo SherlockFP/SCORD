@@ -100,11 +100,11 @@ export class Peer {
     });
   }
 
-  /** Yerel izleri bağlantıya yansıtır ve karşıya hangilerinin açık olduğunu söyler. */
+  /** Yerel izleri bağlantıya yansıtır (fısıltıda mikrofon izi bu kişiden çekilir, host.hears) ve karşıya hangilerinin açık olduğunu söyler. */
   sync() {
     for (const [role, s] of Object.entries(this.senders)) {
-      const want = this.host.local[role]?.track || null;
-      if ((this.sent[role] || null) !== want) { this.sent[role] = want; s.replaceTrack(want).catch(e => console.warn("İz değiştirilemedi:", e.message)); }
+      const want = role === "mic" && !this.host.hears(this.id) ? null : this.host.local[role]?.track || null;
+      if ((this.sent[role] || null) !== want) { this.sent[role] = want; const swap = s.replaceTrack(want).catch(e => console.warn("İz değiştirilemedi:", e.message)); if (role === "mic") this.swap = swap; }
     }
     const on = this.on();
     if (this.told !== `${on}` && this.pc.localDescription) this.run(() => this.send({ on: this.on() }));
@@ -140,7 +140,7 @@ export class Peer {
         e.maxBitrate = Math.round(v.bitrate / (v.manual ? 1 : Math.max(1, viewers / 2)) * (this.out.video ?? 1)); // elle seçilen hız kalabalıkta bölünmez
         e.maxFramerate = v.fps;
         e.scaleResolutionDownBy = v.scale * (role === "screen" ? 1 : peers > 5 ? 2 : peers > 2 ? 1.5 : 1);
-        if (role === "screen") p.degradationPreference = v.smooth ? "maintain-framerate" : "maintain-resolution";
+        if (role === "screen") p.degradationPreference = v.balanced ? "balanced" : v.smooth ? "maintain-framerate" : "maintain-resolution";
         const codec = v.codecs && v.codecs.map(name => p.codecs?.find(c => c.mimeType === `video/${name}` && !/packetization-mode=0/.test(c.sdpFmtpLine))).find(Boolean);
         if (codec) { const { payloadType, ...c } = codec; e.codec = c; } else delete e.codec; // yeniden pazarlık istemeden kodek değişir; bilmeyen tarayıcı yok sayar
       }

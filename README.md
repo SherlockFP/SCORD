@@ -6,6 +6,7 @@ Arkadaş grupları için sohbet, ses ve paylaşım uygulaması. FastAPI + SQLite
 - **Kolaylıklar:** yokken kaçırdıklarının özeti, cevap bekleyen mesajlar, gönderdiğini 5 saniye içinde geri alma, cihazlar arasında eşitlenen taslaklar, süreli odak saati, kod ve Excel tablosu tanıyan yapıştırma, göndermeden önce fotoğrafta kırpma ve gizleme, metin kısayolları (`;adres`), favoriler, "buraya kadar okudum" işareti
 - **Ses ve görüntü:** susarken ya da ekrana bakılmazken veri harcamaz, doğrudan kişiden kişiye, kanal başına 256 kbps'e kadar, 360p'den 4K'ya ve 15'ten 300 FPS'e ekran paylaşımı (seçimler yayın kesilmeden değişir, gerçek değerler kutucukta yazar), kamera, birlikte YouTube izleme, ses efektleri, canlı ping ve paket kaybı
 - **Ses kolaylıkları:** ses dengeleme, kaçırılan lafı tekrar dinleme (Ne dedi?), yayından son 30 saniyelik klip, oyunun üstünde duran mini pencere (Chrome ve Edge), ses değiştirici, mikrofon kontrolü ve sorun ipuçları, kendi ses efektlerin, kişiye özel düzey ve bağlantı özeti, ayarlanabilir kısayollar
+- **Masa:** isteyen ses kanalını masa olarak görür. Herkes bir sandalyede oturur, yerini sürükleyerek değiştirir ve oturduğu yönden 3B duyulur (kulaklıkla). Beş sahne: kafe, kamp ateşi, toplantı, uzay, balkon gece. Birine eğilip fısıldayınca mikrofon yalnızca ona gönderilir
 - **Müzik botu:** `!çal şarkı`, `!geç`, `!dur`, `!sıra` (`!p`, `!skip`, `!stop` de olur) ya da çaların kendisi: YouTube ve bilgisayardaki ses dosyaları herkeste aynı anda, sürüklenen sıra, tekrar, karıştırma, oylama, DJ modu, çalma listeleri, geçmiş, dosyalarda ekolayzer
 - **Kişiden kişiye:** özel sohbette her boyutta dosyayı sunucuya yüklemeden doğrudan gönderme (kopunca kaldığı yerden sürer), ses kanalında ve aramada ortak çizim tahtası
 - **Sosyal:** arkadaş bağlantısı, akış, 24 saatlik hikâyeler, profiller, seviye sıralaması, etkinlikler, sohbet içi oyunlar
@@ -33,6 +34,7 @@ Sonra `http://localhost:8000`. Mikrofon ve kamera yalnızca `localhost` ya da **
 | Değişken | Anlamı |
 | --- | --- |
 | `SCORD_DB`, `SCORD_UPLOADS` | Veritabanı (varsayılan `scord.db`) ve yüklenen dosyalar (`uploads/`). İkisini de yedekleyin. |
+| `SCORD_DATABASE_URL` | Kalıcı diski olmayan barındırmada verilerin saklanacağı Postgres adresi (bkz. Render ücretsiz plan) |
 | `SCORD_USER_QUOTA_MB` | Kişi başına dosya alanı, varsayılan 1024. Hiçbir yerde kullanılmayan dosyalar bir gün sonra kendiliğinden silinir. |
 | `SCORD_TURN_URLS`, `SCORD_TURN_USERNAME`, `SCORD_TURN_CREDENTIAL` | TURN sunucusu. Bazı mobil ve kurumsal ağlarda ses için şarttır. |
 | `SCORD_STUN_URLS` | Varsayılan Google STUN yerine kullanılacak adresler |
@@ -47,7 +49,19 @@ Sonra `http://localhost:8000`. Mikrofon ve kamera yalnızca `localhost` ya da **
 
 ### Render ücretsiz plan (kalıcı disk yok)
 
-Ücretsiz planda sunucu her uyuduğunda diski silinir. Verileri **gizli** bir GitHub deposuna yedekletin:
+Ücretsiz planda sunucu her uyuduğunda diski silinir. İki yoldan birini seçin.
+
+**Kolay yol: ücretsiz veritabanı (Neon)**
+
+1. [neon.com](https://neon.com) üzerinde GitHub ile giriş yapıp bir proje açın (kart istemez). Bölge olarak Render servisinize yakın olanı seçin.
+2. Projede **Connect** düğmesine basıp bağlantı adresini kopyalayın (`postgresql://...`). İçinde parola vardır, kimseyle paylaşmayın.
+3. Render → servis → **Environment**: `SCORD_DATABASE_URL` adıyla yapıştırın ve kaydedin.
+4. Yeniden yayınlanınca `/healthz` adresinde `"storage":"postgres"` yazmalı.
+
+Uygulama hız için yine yerel kopyadan çalışır, değişiklikleri yaklaşık dakikada bir bu veritabanına kaydeder ve açılışta geri alır. Kimse yokken sorgu atmaz, böylece ücretsiz aylık süre bitmez. Dosyalara toplam 600 MB ayrılır. Render'ın kendi ücretsiz Postgres'i 30 gün sonra silindiği için önerilmez.
+
+**Diğer yol: gizli GitHub deposu**
+
 
 1. GitHub'da boş ve **private** bir depo açın, örneğin `scord-yedek`.
 2. [Fine-grained token](https://github.com/settings/personal-access-tokens/new) oluşturun: Repository access → Only select repositories → bu depo; Permissions → Contents → **Read and write**. Başka izin vermeyin.
@@ -80,6 +94,7 @@ GitHub yedeği bot sohbeti için sürekli çalışmaz: yalnızca botlar konuştu
 
 ## Sınırlar
 
+- Chrome'un yeni sürümleri Windows 11'de (24H2 ve sonrası) ekranı en çok 60 karede yakalar. Fazlası için yayın penceresinde kaynak olarak OBS Sanal Kamera seçilebilir; bu kaynaktan ses gelmez.
 - Ses ve görüntü kişiden kişiye gider: gecikme düşüktür, ama yaklaşık 8 kişiden (kamerayla daha azından) sonra bağlantıyı zorlar.
 - Doğrudan dosya gönderimi için iki kişinin de açık olması ve ağlarının doğrudan bağlantıya izin vermesi gerekir (TURN bilerek kullanılmaz). Chrome ve Edge masaüstünde doğrudan diske yazar; diğer tarayıcılar en çok 512 MB alabilir.
 - Mesajlar sunucuda şifresiz durur; sunucuyu işleten okuyabilir. Ses ve görüntü WebRTC ile şifrelidir.
