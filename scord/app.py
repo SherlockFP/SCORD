@@ -82,7 +82,7 @@ async def guard(request: Request, call_next):
     # eski sürümü isteyen açık sekme güncel dosyayı alır ama saklamaz
     if (path.startswith("/static/fonts/") or path.startswith("/v/") and path.split("/")[2] == assets.page()[0]) and r.status_code < 400:
         r.headers["Cache-Control"] = assets.FOREVER
-    elif path == "/static/logo.svg":
+    elif path == "/static/logo.svg" or path.startswith("/static/hazir/"):
         r.headers["Cache-Control"] = "public, max-age=86400"
     elif not path.startswith("/uploads/"):
         r.headers["Cache-Control"] = "no-cache"  # ETag ile doğrulanır, sürüm numarası gerekmez

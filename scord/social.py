@@ -139,7 +139,7 @@ async def patch_me(body: MePatch, me: Me):
         cols["name"] = text(body.name, 32, "Görünen ad")
     for field in sent & {"avatar", "banner"}:
         value = getattr(body, field)
-        cols[field] = value if value and value == me[field] else asset(value, uid)
+        cols[field] = value if value and value == me[field] else asset(value, uid, ready={"avatar": "avatar", "banner": "kapak"}[field])
     if "accent" in sent:
         cols["accent"] = color(body.accent)
     if "bio" in sent:

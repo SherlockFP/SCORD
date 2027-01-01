@@ -51,7 +51,7 @@
 /* Sahne: görünen sohbet sütununun arkasında durur, genişliğini look.js verir */
 body[data-scene].in-app .wall { display: block; background: var(--bg-main); } body[data-scene] .main { background: none; }
 body[data-scene] .wall::before, body[data-scene] .wall::after { content: none; }
-.scene { position: absolute; inset: 0; overflow: hidden; } .scene > i { position: absolute; background-repeat: no-repeat; }
+.scene { position: absolute; inset: 0; overflow: hidden; } body:not([data-scene]) .scene { display: none; } .scene > i { position: absolute; background-repeat: no-repeat; }
 body:where([data-scene]) .topbar { background: color-mix(in oklab, var(--bg-main) 72%, transparent); } body[data-scene] .chat.voice .chat-col { background: var(--bg-main); } body[data-scene] .voice-stage { background: color-mix(in oklab, var(--bg) 42%, transparent); } body[data-scene] .vs-faces .avatar { box-shadow: 0 0 0 3px var(--bg-main); }
 
 /* Başlığı renkli bant olan temalarda sunucu kapağı bandın üstünde durur */

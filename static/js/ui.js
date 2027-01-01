@@ -46,6 +46,9 @@ export function icon(name, size = 20) {
   return svg;
 }
 
+/** Kanalın yöneticinin seçtiği simgesi; yoksa türünü gösteren çizgi simge. */
+export const channelIcon = (c, name, size) => c.server_id && c.icon ? h("img", { src: c.icon, width: size, height: size, alt: "", draggable: false }) : icon(name, size);
+
 export function button(label, onclick, { kind = "", icon: ic, ...props } = {}) {
   return h("button.btn", { type: "button", class: kind, onclick, ...props }, ic && icon(ic, 18), label && h("span", null, label));
 }

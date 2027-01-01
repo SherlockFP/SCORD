@@ -2,7 +2,7 @@
 import * as api from "./api.js";
 import { PERM, S, can, channel, channelName, dmPeer, focusHour, isMuted, isUnread, memberOf, on, pref, relation, setLevel, user } from "./store.js";
 import { loadMembers } from "./socket.js";
-import { avatar, confirmBox, copy, copyLink, fill, h, icon, iconButton, menu, oops, promptBox, serverIcon, statusName, timeOf } from "./ui.js";
+import { avatar, channelIcon, confirmBox, copy, copyLink, fill, h, icon, iconButton, menu, oops, promptBox, serverIcon, statusName, timeOf } from "./ui.js";
 import { emojiNode } from "./format.js";
 import { flame, streakOf, streakSig } from "./streaks.js";
 import { keyed, userSig } from "./keyed.js";
@@ -184,7 +184,7 @@ function favRow(key) {
   }
   const c = channel(id), s = c && S.servers.get(c.server_id); if (!c) return null; if (!s) return dmLink(c);
   const unread = isUnread(c) && !isMuted(c.id);
-  return item(key, [c.name, s.name, unread, c.mentions], () => h("button.side-link.fav", { type: "button", class: unread ? "unread" : "", onclick: () => goChannel(c.id), oncontextmenu: e => menu(e, [favItem(key)]) }, icon(c.kind === "voice" ? "volume-2" : c.view_roles.length ? "lock" : "hash", 18), h("span.name.ellipsis", null, c.name, h("small.ellipsis", null, s.name)), c.mentions ? h("span.badge", null, c.mentions) : null));
+  return item(key, [c.name, c.icon, s.name, unread, c.mentions], () => h("button.side-link.fav", { type: "button", class: unread ? "unread" : "", onclick: () => goChannel(c.id), oncontextmenu: e => menu(e, [favItem(key)]) }, channelIcon(c, c.kind === "voice" ? "volume-2" : c.view_roles.length ? "lock" : "hash", 18), h("span.name.ellipsis", null, c.name, h("small.ellipsis", null, s.name)), c.mentions ? h("span.badge", null, c.mentions) : null));
 }
 function homeItems() {
   const favs = pref("favs").map(favRow).filter(Boolean);
@@ -271,7 +271,7 @@ function channelLink(s, c, manage) {
       list.splice(list.findIndex(x => x.id === c.id), 0, { ...moved, category: c.category });
       api.put(`/servers/${s.id}/channels/order`, { items: list.map(x => ({ id: x.id, category: x.category })) }).catch(oops);
     } },
-    icon(ic, 18), h("span.name.ellipsis", null, c.name),
+    channelIcon(c, ic, 18), h("span.name.ellipsis", null, c.name),
     c.mentions ? h("span.badge", null, c.mentions) : null,
     h("span.tools", null, manage && iconButton("settings", "Kanal ayarları", e => { e.stopPropagation(); channelSettings(c.id); }, { class: "small" })));
     return row; };

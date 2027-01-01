@@ -116,8 +116,8 @@ function general(ctx) {
     d = draft;
     const text = (key, tag, props) => h(tag, { value: d[key], ...props, oninput: e => { form.set(key, e.target.value); paint(); } });
     const pics = h("div.ss-pics", null,
-      imagePick("Kapak görseli seç", d.banner, { max: 1280, class: "wide", onchange: v => { form.set("banner", v); paint(); }, draw: url => url ? h("img", { src: url, alt: "" }) : h("span.img-empty", null, icon("image", 20), "Kapak ekle") }),
-      imagePick("Sunucu simgesi seç", d.icon, { max: 512, class: "round", onchange: v => { form.set("icon", v); paint(); }, draw: url => serverIcon({ ...ctx.server, name: d.name, icon: url }, 76) }));
+      imagePick("Kapak görseli seç", d.banner, { ready: "kapak", max: 1280, class: "wide", onchange: v => { form.set("banner", v); paint(); }, draw: url => url ? h("img", { src: url, alt: "" }) : h("span.img-empty", null, icon("image", 20), "Kapak ekle") }),
+      imagePick("Sunucu simgesi seç", d.icon, { ready: "sunucu", max: 512, class: "round", onchange: v => { form.set("icon", v); paint(); }, draw: url => serverIcon({ ...ctx.server, name: d.name, icon: url }, 76) }));
     const channels = ctx.server.channels.filter(c => c.kind === "text").map(c => [c.id, `#${c.name}`]);
     fill(ctx.el, h("div.ss-cols", null,
       h("div.col", null, pics,
