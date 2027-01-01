@@ -101,6 +101,7 @@ export const DEFAULTS = {
   themeFont: true, themeSound: true, themeFavs: [], serverThemes: {}, // karakterli temanın yazı tipi ve sesi; yıldızlı temalar; {sunucu: önerdiği tema kabul edildi mi}
   // Kolaylıklar: undoSend saniye (0 kapalı), dblReact emoji ("" kapalı), catchupAfter saat (0 kapalı), snippets [{k, t}], favs ["k<kanal>" | "u<kişi>"], bookmarks {kanal: mesaj}, focusAllow son odak saatinin izinlileri
   undoSend: 5, dblReact: "❤️", swipeReply: true, smartPaste: true, formatBar: true, draftSync: true, usedFirst: true, catchupAfter: 3, snippets: [], favs: [], bookmarks: {}, focusAllow: [],
+  arayuzSoruldu: false, // Sokak bir kez önerildi mi; seçimin kendisi cihazdadır (look.js arayuz())
   perfMode: "oto", perfMeter: false, // Performans modu: kapali | oto | acik (bkz. perf.js)
 };
 export const pref = key => S.me?.settings?.[key] ?? DEFAULTS[key];
