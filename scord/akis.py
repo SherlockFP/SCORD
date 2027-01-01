@@ -508,8 +508,9 @@ async def report(pid: Id, body: NewReport, me: Me):
     limit(f"report:{me['id']}", 5, 600)
     db.insert("post_reports", id=new_id(), post_id=pid, author_id=r["author_id"], reporter_id=me["id"], reason=body.reason, note=note, content=r["content"])
     db.run("INSERT OR IGNORE INTO post_hides(user_id, post_id) VALUES(?,?)", me["id"], pid)
-    for name in site_admins():
-        if (boss := db.val("SELECT id FROM users WHERE username=?", name)) and boss not in (me["id"], r["author_id"]):
+    bosses = {db.val("SELECT id FROM users WHERE username=?", n) for n in site_admins()} | {db.val("SELECT user_id FROM site_owner WHERE slot=1")}
+    for boss in bosses:
+        if boss and is_site_admin(boss) and boss not in (me["id"], r["author_id"]):
             notify(boss, "post_report", None, {"reason": body.reason, "text": r["content"][:200]})
     return {"ok": True}
 

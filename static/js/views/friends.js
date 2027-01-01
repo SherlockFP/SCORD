@@ -159,8 +159,7 @@ registerView("friends", (el, route) => {
     h("div.fr-actions", null, actions));
   const friendRow = u => {
     const room = u.activity?.type === "voice" && channel(u.activity.channel_id);
-    const server = room && S.servers.get(room.server_id);
-    return row(u, server ? h("small.ellipsis", null, icon("volume-2", 14), " ", server.name, " · ", channelName(room)) : subline(u) || h("small", null, statusName(u.status)),
+    return row(u, subline(u) || h("small", null, statusName(u.status)),
       room && V.channelId !== room.id && button("Sese katıl", () => { joinVoice(room.id); goChannel(room.id); }, { kind: "small", icon: "volume-2" }),
       iconButton("message-circle", "Mesaj", busy(() => startDM(u.id))), iconButton("phone", "Ara", busy(() => callUser(u.id))), iconButton("ellipsis-vertical", "Daha fazla", e => userMenu(e, u.id)));
   };
